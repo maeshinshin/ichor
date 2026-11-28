@@ -18,6 +18,12 @@ A patch release of fixes to v0.3.6. No CRD field is added or removed.
   IPv6 literal. Stored values are not re-checked until edited.
 - `CAClientsNotRestarted` is set False with the documented reason `ClientsBack` when a
   later CA rotation's clients come back.
+- The CA rotation client wait now times out when an OnDelete agent replacement keeps
+  flapping: its clock restarts only when more replacements are Ready than before, not on
+  every change.
+- `CAClientsNotRestarted` is no longer lowered for a workload that was never restarted
+  (for example when an admission webhook refused the restart). A workload counts as back
+  once it is restarted and available. ADR 0063 is amended.
 
 ### Docs
 

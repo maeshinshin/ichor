@@ -266,6 +266,10 @@ func liveTunnel(cm map[string]string) string {
 // Talos-side read is unit 1). In unmanaged mode only the Talos side counts and the result is the
 // recorded setting. In managed mode (Cilium) both sides must agree: disabled with replacement
 // off, and enabled with replacement on, are refused.
+// kubeProxyTalosReenable is the first step of the "enabled" remedy: Talos must run kube-proxy again,
+// or adopt reads the cluster as Talos-disabled and refuses.
+const kubeProxyTalosReenable = "re-enable kube-proxy in the Talos machine config (a KubeProxyConfig document with `enabled: true`; before Talos v1.14, `cluster.proxy.disabled: false`)"
+
 func detectKubeProxy(f *k8sFacts, talosEnabled, unmanaged bool) (string, error) {
 	talosMode := string(cni.KubeProxyReplaced)
 	if talosEnabled {
@@ -276,9 +280,9 @@ func detectKubeProxy(f *k8sFacts, talosEnabled, unmanaged bool) (string, error) 
 	// adopt writes no node or workload, so the user removes it.
 	if !talosEnabled && f.KubeProxyDaemonSet {
 		return "", fmt.Errorf("kube-proxy is disabled in Talos but the DaemonSet %s/kube-proxy still runs, so it would run beside Cilium's replacement and break existing connections; "+
-			"delete the kube-proxy DaemonSet and ConfigMap in %s, then run adopt again, "+
-			"or run adopt with kube-proxy enabled in Talos and switch later with `ichor set kube-proxy replaced`, which removes it properly",
-			k8sFactsSystemNamespace, k8sFactsSystemNamespace)
+			"either delete the kube-proxy DaemonSet and ConfigMap in %s, then run adopt again, "+
+			"or %s, run adopt again and switch later with `ichor set kube-proxy replaced`, which removes it properly",
+			k8sFactsSystemNamespace, k8sFactsSystemNamespace, kubeProxyTalosReenable)
 	}
 
 	if unmanaged {

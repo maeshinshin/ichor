@@ -25,3 +25,7 @@ Until `ichor adopt` runs there is no `TalosCluster`: the controller reads no cre
 ## The installer image on an upgrade
 
 `ichor upgrade ichor` runs its Job only from a verified image or an explicit skip; an unverified one pauses with `InstallerImageUnverified`. See [the installer image](install-with-helm/installer-image.md).
+
+## Network policies
+
+On a Cilium cluster the chart can install default-deny policies with one allow per flow. See [network policies](install-with-helm/network-policies.md).

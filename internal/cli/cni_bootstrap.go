@@ -144,9 +144,9 @@ func runCNIBootstrap(ctx context.Context, d cniBootstrapDeps) error {
 	// Talos's disable setting does not delete a running kube-proxy; Cilium would run beside it and break existing connections.
 	if d.KubeProxy == kubeProxyReplaced && facts.KubeProxyDaemonSet {
 		return fmt.Errorf("bootstrap cni: --kube-proxy replaced, but the DaemonSet %s/kube-proxy still runs and would run beside Cilium's replacement; "+
-			"delete the kube-proxy DaemonSet and ConfigMap in %s and run this again, "+
-			"or bootstrap with --kube-proxy enabled and switch later with `ichor set kube-proxy replaced`",
-			k8sFactsSystemNamespace, k8sFactsSystemNamespace)
+			"either delete the kube-proxy DaemonSet and ConfigMap in %s and run this again, "+
+			"or %s, bootstrap with --kube-proxy enabled and switch later with `ichor set kube-proxy replaced`",
+			k8sFactsSystemNamespace, k8sFactsSystemNamespace, kubeProxyTalosReenable)
 	}
 
 	rep := detectCNI(facts, CNIFacts{Kind: CNINone})

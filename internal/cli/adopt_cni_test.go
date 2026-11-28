@@ -222,7 +222,7 @@ func TestDetectKubeProxy_LiveDaemonSet(t *testing.T) {
 	for _, unmanaged := range []bool{false, true} {
 		got, err := detectKubeProxy(factsFor(t, ciliumCM(kprTrue), kp), false, unmanaged)
 		if err == nil || got != "" || !strings.Contains(err.Error(), "kube-system/kube-proxy") ||
-			!strings.Contains(err.Error(), "ichor set kube-proxy replaced") {
+			!strings.Contains(err.Error(), "ichor set kube-proxy replaced") || !strings.Contains(err.Error(), "KubeProxyConfig") {
 			t.Errorf("disabled + live kube-proxy (unmanaged=%v): got %q, %v; want a refusal naming the DaemonSet and the remedy", unmanaged, got, err)
 		}
 	}

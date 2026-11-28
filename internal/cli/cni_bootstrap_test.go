@@ -241,7 +241,7 @@ func TestCNIBootstrap_LiveKubeProxy(t *testing.T) {
 
 			err := runCNIBootstrap(context.Background(), r.deps)
 			if tc.refused {
-				if err == nil || !strings.Contains(err.Error(), "kube-system/kube-proxy") || !strings.Contains(err.Error(), "--kube-proxy enabled") || len(r.calls) != 0 {
+				if err == nil || !strings.Contains(err.Error(), "kube-system/kube-proxy") || !strings.Contains(err.Error(), "--kube-proxy enabled") || !strings.Contains(err.Error(), "KubeProxyConfig") || len(r.calls) != 0 {
 					t.Fatalf("err = %v, calls = %d; want a refusal naming the DaemonSet and the remedy, no install", err, len(r.calls))
 				}
 

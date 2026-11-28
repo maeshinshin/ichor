@@ -523,3 +523,23 @@ func advanceCAClock(timeout, step time.Duration) {
 var caClockStep time.Duration
 
 func caClockTick() { caFakeNow = caFakeNow.Add(caClockStep) }
+
+var _ = Describe("CA client wait clock", func() {
+	It("times out an OnDelete DaemonSet whose replacement flaps", func() {
+		advanceCAClock(5*time.Minute, 10*time.Second)
+
+		c := &caRun{op: &ichorv1alpha1.TalosOperation{UID: "flap"}}
+		DeferCleanup(c.dropClocks)
+
+		target := caClient{kindDaemonSet, kubeSystemNamespace, ciliumName}
+		out := false
+
+		for i := 0; i < 120 && !out; i++ {
+			out = c.outOfWait(target, 2+i%2)
+
+			caClockTick()
+		}
+
+		Expect(out).To(BeTrue(), "a flapping replacement must not hold the wait open")
+	})
+})

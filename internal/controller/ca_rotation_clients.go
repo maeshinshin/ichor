@@ -171,7 +171,7 @@ func (c *caRun) restartClients(ctx context.Context) (res ctrl.Result, note strin
 	return ctrl.Result{RequeueAfter: caClientPoll}, "", false, err
 }
 
-// caClock is one target's wait: when it began, and how many OnDelete replacements were Ready then.
+// caClock is one target's wait: when it began, and the most OnDelete replacements Ready at once since then.
 type caClock struct {
 	since    time.Time
 	progress int
@@ -186,7 +186,8 @@ var (
 )
 
 // outOfWait reports whether t has gone caClientRestartTimeout without progress. The first poll that finds t not
-// back starts its clock; a changed progress (another OnDelete pod replaced) restarts it: only a stall times out.
+// back starts its clock; a higher progress (another OnDelete pod replaced Ready) restarts it, a drop does not (a
+// replacement that flaps must not hold the wait open): only a stall times out.
 func (c *caRun) outOfWait(t caClient, progress int) bool {
 	key, now := string(c.op.UID)+"/"+t.String(), caClientNow()
 
@@ -194,7 +195,7 @@ func (c *caRun) outOfWait(t caClient, progress int) bool {
 	defer caClientClocksMu.Unlock()
 
 	k, ok := caClientClocks[key]
-	if !ok || k.progress != progress {
+	if !ok || progress > k.progress {
 		caClientClocks[key] = caClock{now, progress}
 
 		return false

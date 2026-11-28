@@ -25,7 +25,19 @@ const (
 // shortcut: the message is the only carrier of the names; give it a structured home if the message wording ever changes.
 var notBackName = regexp.MustCompile(`\b(Deployment|DaemonSet) ([a-z0-9.-]+)/([a-z0-9.-]+)`)
 
-// clearCAClients lowers CAClientsNotRestarted once every workload it names is available on its current template,
+// restartedSince reports whether a workload's pod template shows it was restarted: it carries the CA-rotation marker,
+// or a restartedAt later than since (a manual rollout restart). A workload never restarted is still on the old template.
+func restartedSince(tmpl map[string]string, since time.Time) bool {
+	if _, ok := tmpl[caRestartMarker]; ok {
+		return true
+	}
+
+	at, err := time.Parse(time.RFC3339, tmpl[restartedAtAnnotation])
+
+	return err == nil && at.After(since)
+}
+
+// clearCAClients lowers CAClientsNotRestarted once every workload it names is restarted and available again,
 // so the warning does not outlive the problem. It reports whether the condition is still raised. A workload that
 // no longer exists is not waited for.
 func (r *TalosClusterReconciler) clearCAClients(ctx context.Context, cluster *ichorv1alpha1.TalosCluster) (bool, error) {
@@ -43,10 +55,10 @@ func (r *TalosClusterReconciler) clearCAClients(ctx context.Context, cluster *ic
 
 		if m[1] == kindDeployment {
 			d, gerr := r.KubeClient.AppsV1().Deployments(m[2]).Get(ctx, m[3], metav1.GetOptions{})
-			back, err = gerr == nil && deploymentAvailable(d), gerr
+			back, err = gerr == nil && deploymentAvailable(d) && restartedSince(d.Spec.Template.Annotations, cond.LastTransitionTime.Time), gerr
 		} else {
 			d, gerr := r.KubeClient.AppsV1().DaemonSets(m[2]).Get(ctx, m[3], metav1.GetOptions{})
-			back, err = gerr == nil && daemonSetAvailable(d), gerr
+			back, err = gerr == nil && daemonSetAvailable(d) && restartedSince(d.Spec.Template.Annotations, cond.LastTransitionTime.Time), gerr
 		}
 
 		if apierrors.IsNotFound(err) {

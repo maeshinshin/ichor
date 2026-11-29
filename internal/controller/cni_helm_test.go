@@ -441,3 +441,23 @@ func TestAdvanceCNIHelmJobRefusesAForeignCNI(t *testing.T) {
 		}
 	}
 }
+
+// A Job the informer cache has not seen yet still holds the next one back: the guard reads the API server.
+func TestAdvanceCNIHelmJobSeesARunningJobTheCacheDoesNot(t *testing.T) {
+	api, cached := cniFakeClient(t), cniFakeClient(t)
+
+	if _, err := advanceTestJob(api, cniTestCluster("")); err != nil {
+		t.Fatal(err)
+	}
+
+	edited := cniTestCluster(`{"debug":{"enabled":true}}`)
+	if done, err := AdvanceCNIHelmJob(context.Background(), cached, api, "ichor-system", edited, specMode(edited), 0, cniTestInstallation(),
+		&fakeInstallerImages{digest: testInstallerDigest}, nil, nil, "", time.Time{}); done || err != nil {
+		t.Fatalf("= %t, %v; want waiting, no error", done, err)
+	}
+
+	var jobs batchv1.JobList
+	if err := cached.List(context.Background(), &jobs); err != nil || len(jobs.Items) != 0 {
+		t.Fatalf("%d Jobs created (%v), want none while one is running", len(jobs.Items), err)
+	}
+}

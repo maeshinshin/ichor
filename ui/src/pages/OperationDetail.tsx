@@ -215,7 +215,7 @@ export function OperationDetail({ name }: { name: string }) {
             <InfoIcon />
             <AlertTitle>{t('ops.blocked')}</AlertTitle>
             <AlertDescription>
-              {op.message}
+              {waiting}
               <br />
               {t('ops.blockedHint')}
             </AlertDescription>
@@ -228,7 +228,7 @@ export function OperationDetail({ name }: { name: string }) {
             <AlertDescription>{t('ops.awaitingApprovalHint')}</AlertDescription>
           </Alert>
         )}
-        {waiting && (
+        {waiting && state !== 'blocked' && (
           <Alert>
             <InfoIcon />
             <AlertTitle>{t('ops.waiting')}</AlertTitle>

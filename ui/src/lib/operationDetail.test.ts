@@ -56,3 +56,8 @@ test('a running operation with no waiting condition returns nothing', () => {
   // The controller writes False/Verified once the wait is over.
   assert.equal(operationWaiting({ phase: 'InProgress', failureReason: '', conditions: [cond('VerifyingNewSide', 'False', 'Verified', 'satisfied')] }), undefined)
 })
+
+test('a blocked operation names why it is blocked', () => {
+  const op = { phase: 'Paused', failureReason: '', conditions: [cond('Paused', 'True', 'OwnNodeUnread', 'reading the controller node: forbidden')] }
+  assert.equal(operationWaiting(op), 'reading the controller node: forbidden')
+})

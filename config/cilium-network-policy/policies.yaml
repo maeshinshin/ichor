@@ -6,21 +6,11 @@
 # config/manager-ui open; internal/cli's TestNetworkPolicyPortsMatchDeployments fails when one
 # drifts. dist/chart/templates/network-policy/cilium.yaml renders the same policies from values.
 #
+# Default deny comes last: init and the installer apply this file in the bundle's order and stop at
+# the first error, so a failed allow must not leave the deny in place without it.
+#
 # Default deny: a rule that selects an endpoint and has an ingress or egress section puts that
 # direction in deny mode (Cilium "Ingress/Egress Default Deny"); the empty rule allows nothing.
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: default-deny
-  namespace: system
-spec:
-  description: Everything in the namespace is denied unless a policy below allows it.
-  endpointSelector: {}
-  ingress:
-  - {}
-  egress:
-  - {}
----
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -170,3 +160,16 @@ spec:
     - ports:
       - port: "6443"
         protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: system
+spec:
+  description: Everything in the namespace is denied unless a policy below allows it.
+  endpointSelector: {}
+  ingress:
+  - {}
+  egress:
+  - {}

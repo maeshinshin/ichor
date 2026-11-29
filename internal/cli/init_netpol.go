@@ -68,6 +68,8 @@ func applyNetworkPolicies(
 		return fmt.Errorf("decoding Ichor's network policies: %w", err)
 	}
 
+	objs = installer.DefaultDenyLast(objs)
+
 	err = pollDiag(ctx, wait, interval, progress, "Cilium to be Ready", newWaitDiag(c, ichorControllerNamespace, progress), func(ctx context.Context) error {
 		return ciliumReady(ctx, c)
 	}, func(error) bool { return true }, "Cilium to be Ready did not finish within "+wait.String())

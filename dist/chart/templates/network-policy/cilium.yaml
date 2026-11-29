@@ -258,7 +258,10 @@ spec:
   {{- include "ichor.cnp.apiserver" . | nindent 2 }}
 {{- end }}
 ---
-# Last: Helm applies a kind in manifest order, and the deny must not land before the allows.
+# Last in the file, but that does not order the apply: Helm creates the objects of one kind
+# concurrently, so the deny can land before an allow and a failed allow leaves it in place.
+# shortcut: a failed allow during `helm install` can leave the deny in place until the release is
+# re-applied; drop this when the deny moves to a post-install hook or a separate step.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

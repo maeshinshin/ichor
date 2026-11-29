@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -40,6 +41,8 @@ import (
 // no Talos call in a test ever reaches a real node, the same convention
 // internal/controller's fakeTalosClient follows).
 type fakeNodeTalosClient struct {
+	mu sync.Mutex // StreamNodeLogs and Close run on several goroutines at once
+
 	hardware *pb.Hardware
 	disks    []*pb.Disk
 	usage    *pb.ResourceUsage
@@ -83,7 +86,14 @@ func (f *fakeNodeTalosClient) Disks(context.Context) ([]*pb.Disk, error)      { 
 func (f *fakeNodeTalosClient) ResourceUsage(context.Context) (*pb.ResourceUsage, error) {
 	return f.usage, nil
 }
-func (f *fakeNodeTalosClient) Close() error { f.closed = true; return nil }
+func (f *fakeNodeTalosClient) Close() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.closed = true
+
+	return nil
+}
 
 func (f *fakeNodeTalosClient) TalosSystem(context.Context) (*pb.TalosSystemSection, error) {
 	return f.talosSystem, f.talosErr["system"]
@@ -126,8 +136,9 @@ func (f *fakeNodeTalosClient) TalosKernelModules(context.Context) (*pb.TalosKern
 }
 
 func (f *fakeNodeTalosClient) StreamLogs(ctx context.Context, service string, since time.Time, opts LogOptions, onLine func(LogLine) error) error {
-	f.gotService = service
-	f.gotOpts = opts
+	f.mu.Lock()
+	f.gotService, f.gotOpts = service, opts
+	f.mu.Unlock()
 
 	for _, l := range f.lines {
 		if !l.Seen.After(since) {

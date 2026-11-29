@@ -78,6 +78,22 @@ func ResolveLink(nic string, links []ichorv1alpha1.TalosMachineDiscoveredLink) (
 	return "", fmt.Errorf("link %q is neither a MAC address nor the name of a link the node reported; %s", nic, have)
 }
 
+// maxNetworkItems is the MaxItems marker on TalosMachineNetwork.Addresses and DNSServers.
+const maxNetworkItems = 4
+
+// crdIP refuses what the CRD's CEL isIP and isCIDR refuse beyond a parse: a zone and an IPv4-mapped IPv6 address.
+func crdIP(field string, ip netip.Addr) error {
+	if ip.Zone() != "" {
+		return fmt.Errorf("%s %q has a zone, which the machine settings do not accept", field, ip)
+	}
+
+	if ip.Is4In6() {
+		return fmt.Errorf("%s %q is an IPv4-mapped IPv6 address; write it as IPv4", field, ip)
+	}
+
+	return nil
+}
+
 // NetworkFromPB converts the wire network settings to spec.network and checks them
 // the way the CRD does, so the caller learns the reason instead of an admission error. The MAC
 // must be one the machine was discovered with: that is what "permanent MAC discovered earlier"
@@ -121,21 +137,40 @@ func NetworkFromPB(
 		return nil, fmt.Errorf("network.addressing %q must be dhcp or static", addressing)
 	}
 
+	if len(in.GetAddresses()) > maxNetworkItems || len(in.GetDnsServers()) > maxNetworkItems {
+		return nil, fmt.Errorf("network: at most %d addresses and %d DNS servers", maxNetworkItems, maxNetworkItems)
+	}
+
 	for _, a := range in.GetAddresses() {
-		if _, err := netip.ParsePrefix(a); err != nil {
+		p, err := netip.ParsePrefix(a)
+		if err != nil {
 			return nil, fmt.Errorf("network.addresses %q needs a prefix length, like 192.168.1.10/24", a)
+		}
+
+		if err := crdIP("network.addresses", p.Addr()); err != nil {
+			return nil, err
 		}
 	}
 
 	if g := in.GetGateway(); g != "" {
-		if _, err := netip.ParseAddr(g); err != nil {
+		ip, err := netip.ParseAddr(g)
+		if err != nil {
 			return nil, fmt.Errorf("network.gateway %q is not an IP address", g)
+		}
+
+		if err := crdIP("network.gateway", ip); err != nil {
+			return nil, err
 		}
 	}
 
 	for _, d := range in.GetDnsServers() {
-		if _, err := netip.ParseAddr(d); err != nil {
+		ip, err := netip.ParseAddr(d)
+		if err != nil {
 			return nil, fmt.Errorf("network.dns_servers %q is not an IP address", d)
+		}
+
+		if err := crdIP("network.dns_servers", ip); err != nil {
+			return nil, err
 		}
 	}
 

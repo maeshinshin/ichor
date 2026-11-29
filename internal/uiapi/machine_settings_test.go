@@ -169,3 +169,38 @@ func TestNetworkFromPB_LinkNameIsResolvedToItsMAC(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestNetworkFromPBRefusesWhatTheCRDRefuses(t *testing.T) {
+	five := []string{"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9"}
+	static := func(n *pb.MachineNetwork) *pb.MachineNetwork {
+		n.Mac, n.Addressing = nic1, ichorv1alpha1.MachineAddressingStatic
+		if len(n.Addresses) == 0 {
+			n.Addresses = []string{"10.0.0.1/24"}
+		}
+
+		return n
+	}
+	refused := map[string]struct {
+		in   *pb.MachineNetwork
+		want string
+	}{
+		"five DNS servers": {static(&pb.MachineNetwork{DnsServers: five}), "at most 4"},
+		"five addresses":   {static(&pb.MachineNetwork{Addresses: []string{"10.0.0.1/24", "10.0.0.2/24", "10.0.0.3/24", "10.0.0.4/24", "10.0.0.5/24"}}), "at most 4"},
+		"zoned gateway":    {static(&pb.MachineNetwork{Gateway: "fe80::1%eth0"}), "zone"},
+		"mapped DNS":       {static(&pb.MachineNetwork{DnsServers: []string{"::ffff:1.1.1.1"}}), "IPv4-mapped"},
+		"mapped address":   {static(&pb.MachineNetwork{Addresses: []string{"::ffff:10.0.0.1/120"}}), "IPv4-mapped"},
+	}
+	for name, tc := range refused {
+		t.Run(name, func(t *testing.T) {
+			_, err := NetworkFromPB(tc.in, ichorv1alpha1.TalosMachineIdentity{}, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want one naming %q", err, tc.want)
+			}
+		})
+	}
+
+	ok := static(&pb.MachineNetwork{Gateway: "fd00::1", DnsServers: five[:4]})
+	if _, err := NetworkFromPB(ok, ichorv1alpha1.TalosMachineIdentity{}, nil); err != nil {
+		t.Fatalf("four DNS servers, fd00::1 and 10.0.0.1/24 must be accepted: %v", err)
+	}
+}

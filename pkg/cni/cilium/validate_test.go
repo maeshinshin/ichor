@@ -67,6 +67,12 @@ func TestValidateValues(t *testing.T) {
 		return map[string]any{"clustermesh": cm}
 	}
 
+	const autoHost = "auto"
+
+	hostRef := map[string]any{}
+	values.Set(hostRef, keyServiceHostRef+".name", "cm")
+	values.Set(hostRef, keyServiceHostRef+".key", "host")
+
 	tests := []struct {
 		name    string
 		user    map[string]any
@@ -174,6 +180,17 @@ func TestValidateValues(t *testing.T) {
 		{name: "a ServiceMonitor passes: the CRD is the Job's to find", ctx: enabled,
 			user: map[string]any{"prometheus": map[string]any{keyEnabled: true,
 				"serviceMonitor": map[string]any{keyEnabled: true}}}},
+
+		{name: "k8sServiceHostRef is refused when kube-proxy is replaced", ctx: replaced,
+			user:    hostRef,
+			wantErr: []string{keyServiceHostRef, "ADR 0159"}},
+		{name: "k8sServiceHostRef with k8sServiceHost is refused by the chart", ctx: enabled,
+			user:    map[string]any{keyServiceHost: "10.0.0.1", keyServiceHostRef: hostRef[keyServiceHostRef]},
+			wantErr: []string{"Both k8sServiceHostRef and k8sServiceHost are set"}},
+		{name: "k8sServiceHostRef alone renders when kube-proxy is enabled", ctx: enabled,
+			user: hostRef},
+		{name: "k8sServiceHost auto is not rendered, it needs a live cluster", ctx: enabled,
+			user: map[string]any{keyServiceHost: autoHost}},
 
 		{name: "all problems are reported together", ctx: with(enabled, func(c *ValidationContext) {
 			c.ForwardKubeDNSToHost = ptr.To(true)

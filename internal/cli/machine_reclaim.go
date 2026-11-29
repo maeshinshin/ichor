@@ -33,6 +33,7 @@ import (
 	authzv1 "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
@@ -364,22 +365,30 @@ func registerDiscoveryAddress(ctx context.Context, c client.Client, namespace, n
 		return fmt.Errorf("%q is not an IPv4 address; add it to the cluster's discovery by hand", address)
 	}
 
-	var cluster ichorv1alpha1.TalosCluster
-	if err := c.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, &cluster); err != nil {
-		return fmt.Errorf("getting TalosCluster %s/%s: %w", namespace, name, err)
+	err = retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		var cluster ichorv1alpha1.TalosCluster
+		if err := c.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, &cluster); err != nil {
+			return err
+		}
+
+		if cluster.Spec.Discovery == nil {
+			cluster.Spec.Discovery = &ichorv1alpha1.TalosClusterDiscovery{}
+		}
+
+		if slices.Contains(cluster.Spec.Discovery.Addresses, a.String()) {
+			return nil
+		}
+
+		cluster.Spec.Discovery.Addresses = append(cluster.Spec.Discovery.Addresses, a.String())
+
+		return c.Update(ctx, &cluster)
+	})
+	if err != nil {
+		return fmt.Errorf("registering %s in TalosCluster %s/%s failed (the node is already reset): add it to spec.discovery.addresses by hand: %w",
+			a, namespace, name, err)
 	}
 
-	if cluster.Spec.Discovery == nil {
-		cluster.Spec.Discovery = &ichorv1alpha1.TalosClusterDiscovery{}
-	}
-
-	if slices.Contains(cluster.Spec.Discovery.Addresses, a.String()) {
-		return nil
-	}
-
-	cluster.Spec.Discovery.Addresses = append(cluster.Spec.Discovery.Addresses, a.String())
-
-	return c.Update(ctx, &cluster)
+	return nil
 }
 
 func init() {

@@ -515,3 +515,71 @@ func TestAdoptSignIn_UnlistedDeploymentsAreNotLeftOver(t *testing.T) {
 		t.Fatalf("runAdopt error = %v, want a refusal naming the missing list deployments permission, not \"left over\"", err)
 	}
 }
+
+// TestAdoptSignIn_SignInUnfinishedWhenTheAdminHasNoPassword: after a full sign-in, deleting the admin's
+// entry from the credentials Secret makes the sign-in unfinished again.
+func TestAdoptSignIn_SignInUnfinishedWhenTheAdminHasNoPassword(t *testing.T) {
+	f := signInFlow(t)
+	ctx := context.Background()
+
+	if err := f.runSignIn(); err != nil {
+		t.Fatalf("first run: %v\n%s", err, f.env.stderr.String())
+	}
+
+	if done, err := signInUnfinished(ctx, f.env.k8s, ichorControllerNamespace); err != nil || done {
+		t.Fatalf("signInUnfinished after a full run = %v, %v, want false", done, err)
+	}
+
+	sec := &corev1.Secret{Namespace: ichorControllerNamespace, Name: ichorauth.CredentialsSecretName}
+	if err := f.env.k8s.Patch(ctx, sec, client.RawPatch(types.MergePatchType, []byte(`{"data":{"`+defaultAdminUser+`":null}}`))); err != nil {
+		t.Fatal(err)
+	}
+
+	if done, err := signInUnfinished(ctx, f.env.k8s, ichorControllerNamespace); err != nil || !done {
+		t.Fatalf("signInUnfinished with the entry deleted = %v, %v, want true", done, err)
+	}
+}
+
+// TestAdoptSignIn_RerunFinishesAnAdminWhoseCredentialPatchFailed: the first run creates the admin and its
+// credential patch fails; the re-run, on an install that has an IchorInstallation, stores the password.
+func TestAdoptSignIn_RerunFinishesAnAdminWhoseCredentialPatchFailed(t *testing.T) {
+	f := signInFlow(t)
+	ctx := context.Background()
+	real := f.deps.K8s
+	failing := true
+
+	f.deps.K8s = interceptor.NewClient(f.env.k8s.(client.WithWatch), interceptor.Funcs{
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, p client.Patch, o ...client.PatchOption) error {
+			if _, isSecret := obj.(*corev1.Secret); isSecret && failing {
+				return apierrors.NewForbidden(schema.GroupResource{}, obj.GetName(), nil)
+			}
+
+			return c.Patch(ctx, obj, p, o...)
+		},
+	})
+
+	if err := f.runSignIn(); err == nil {
+		t.Fatal("the first run succeeded although the credential could not be stored")
+	}
+
+	// The install the first run made is what a re-run finds: an IchorInstallation next to the controller.
+	inst := &ichorv1alpha1.IchorInstallation{}
+	inst.Name = ichorv1alpha1.IchorInstallationName
+
+	if err := f.env.k8s.Create(ctx, inst); err != nil {
+		t.Fatal(err)
+	}
+
+	failing = false
+	f.deps.K8s = real
+	f.env.stderr.Reset()
+
+	if err := f.runSignIn(); err != nil {
+		t.Fatalf("second run: %v\n%s", err, f.env.stderr.String())
+	}
+
+	var sec corev1.Secret
+	if err := f.env.k8s.Get(ctx, types.NamespacedName{Namespace: ichorControllerNamespace, Name: ichorauth.CredentialsSecretName}, &sec); err != nil || len(sec.Data[defaultAdminUser]) == 0 {
+		t.Fatalf("no credential for the administrator after the re-run: %v", err)
+	}
+}

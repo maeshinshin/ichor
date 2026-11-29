@@ -469,3 +469,33 @@ func TestReadUnlessCancelled_ReturnsTheContextErrorWhileTheReadIsBlocked(t *test
 		t.Fatalf("err = %v after %v, restored = %v, want context.Canceled within 1s and a restore", err, time.Since(start), restored)
 	}
 }
+
+// An admin made by a run whose credential patch failed: the IchorUser exists, the Secret has no entry.
+func adminWithoutPassword(t *testing.T) client.Client {
+	t.Helper()
+
+	return fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(
+		&ichorv1alpha1.IchorUser{Namespace: ichorControllerNamespace, Name: testAdminName, Spec: ichorv1alpha1.IchorUserSpec{Roles: []string{ichorauth.RoleAdmin}}},
+		&corev1.Secret{Namespace: ichorControllerNamespace, Name: ichorauth.CredentialsSecretName},
+	).Build()
+}
+
+func TestBootstrapUserFinishesAnAdminWithoutAPassword(t *testing.T) {
+	ctx := context.Background()
+	k := adminWithoutPassword(t)
+	spec := userSpec{Name: testAdminName, Roles: []string{ichorauth.RoleAdmin}}
+
+	if err := createUserWithPassword(ctx, k, ichorControllerNamespace, spec, testUserPassword, time.Now(), io.Discard); err != nil {
+		t.Fatalf("bootstrap on an admin with no credential entry: %v", err)
+	}
+
+	var sec corev1.Secret
+	if err := k.Get(ctx, types.NamespacedName{Namespace: ichorControllerNamespace, Name: ichorauth.CredentialsSecretName}, &sec); err != nil || len(sec.Data[testAdminName]) == 0 {
+		t.Fatalf("no credential entry written: %v", err)
+	}
+
+	err := createUserWithPassword(ctx, k, ichorControllerNamespace, spec, "another password entirely", time.Now(), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("bootstrap with an existing entry: %v, want a refusal", err)
+	}
+}

@@ -189,8 +189,8 @@ func TestValidateValues(t *testing.T) {
 			wantErr: []string{"Both k8sServiceHostRef and k8sServiceHost are set"}},
 		{name: "k8sServiceHostRef alone renders when kube-proxy is enabled", ctx: enabled,
 			user: hostRef},
-		{name: "k8sServiceHost auto is not rendered, it needs a live cluster", ctx: enabled,
-			user: map[string]any{keyServiceHost: autoHost}},
+		{name: "k8sServiceHost auto is refused, Talos creates no cluster-info", ctx: enabled,
+			user: map[string]any{keyServiceHost: autoHost}, wantErr: []string{"cluster-info"}},
 
 		{name: "all problems are reported together", ctx: with(enabled, func(c *ValidationContext) {
 			c.ForwardKubeDNSToHost = ptr.To(true)

@@ -275,7 +275,8 @@ func cniHelmJobName(cluster *ichorv1alpha1.TalosCluster, valuesHash string) stri
 // *CNIInvalidValuesError and no Job is started. The installer image is then pinned to
 // a verified digest by images (cniJobImage); a refusal is an *installerImageError and no Job is started.
 // recorder (nil: no Event) is where a Job run without a signature check is announced. pods is an uncached
-// reader: a failed Job's termination message is read from its pod through it.
+// reader: a failed Job's termination message is read from its pod through it, and the Jobs of the cluster
+// are listed through it before a new one starts.
 func AdvanceCNIHelmJob(
 	ctx context.Context, c client.Client, pods client.Reader, ns string, cluster *ichorv1alpha1.TalosCluster,
 	mode cni.KubeProxyMode, nodes int,
@@ -307,10 +308,10 @@ func AdvanceCNIHelmJob(
 			}
 		}
 
-		// One Cilium Helm Job per cluster at a time: wait for another that has not finished (the next
+		// One Cilium Helm Job per cluster at a time (read uncached: a Job just created may not be in the cache): wait for another that has not finished (the next
 		// pass starts this one, with the values then current).
 		var others batchv1.JobList
-		if err := c.List(ctx, &others, client.InNamespace(cniJobNamespace),
+		if err := pods.List(ctx, &others, client.InNamespace(cniJobNamespace),
 			client.MatchingLabels{cniClusterLabel: cniHelmClusterHash(cluster)}); err != nil {
 			return false, err
 		}

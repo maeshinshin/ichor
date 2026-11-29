@@ -80,7 +80,10 @@ checksum:
 release:
   extra_files:
     - glob: ./dist/install.yaml
-  # A re-run after a partial upload replaces the files already on the release instead of failing on them.
+  # goreleaser 2.17.1 creates the release as a draft, uploads, then publishes. A re-run after a cancelled upload
+  # finds that draft by its name (the tag: no name_template is set, so it is stable) and reuses it; without
+  # use_existing_draft it would open a second draft. Files already on it are replaced rather than failing.
+  use_existing_draft: true
   replace_existing_artifacts: true
   # Name the repo explicitly so goreleaser doesn't need to read it from
   # `git remote`.

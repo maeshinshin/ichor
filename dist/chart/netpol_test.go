@@ -362,9 +362,9 @@ func plainWebhookPolicy(t *testing.T, webhookPort, metricsPort string, sets ...s
 	}
 }
 
-// Helm applies a release's objects of one kind in manifest order, so a default-deny that comes
-// before the policies that allow the probes and the API leaves their pods cut off until the rest land.
-func TestChartCiliumDefaultDenyComesAfterEveryAllow(t *testing.T) {
+// Helm creates a kind's objects concurrently, so this proves only the order in the rendered file, not
+// the order of the apply. The file order keeps the chart's output the same as the bundle's.
+func TestChartCiliumDefaultDenyIsLastInTheRenderedFile(t *testing.T) {
 	docs := findAll(renderChartWithValues(t, "ichor", netpolAllOn...), kindCNP)
 	names := make([]string, 0, len(docs))
 
@@ -373,6 +373,6 @@ func TestChartCiliumDefaultDenyComesAfterEveryAllow(t *testing.T) {
 	}
 
 	if i := slices.Index(names, "ichor-default-deny"); i != len(names)-1 {
-		t.Fatalf("ichor-default-deny is policy %d of %d in apply order %v; it must be last", i+1, len(names), names)
+		t.Fatalf("ichor-default-deny is policy %d of %d in rendered order %v; it must be last", i+1, len(names), names)
 	}
 }

@@ -5,3 +5,7 @@ namePrefix: ichor-
 
 resources:
 - policies.yaml
+
+# Keep the file's order (default-deny last); the default sorts by name.
+sortOptions:
+  order: fifo

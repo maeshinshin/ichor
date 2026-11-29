@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -72,7 +71,10 @@ func lockServer(t *testing.T) (s *Server, creates *atomic.Int32, answer chan str
 }
 
 func lockCluster(name string) *ichorv1alpha1.TalosCluster {
-	return &ichorv1alpha1.TalosCluster{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: name}}
+	c := &ichorv1alpha1.TalosCluster{}
+	c.Namespace, c.Name = "ns", name
+
+	return c
 }
 
 func TestSurveyCredentialCacheLockIgnoresCallerDeadline(t *testing.T) {

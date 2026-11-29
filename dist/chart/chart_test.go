@@ -947,8 +947,27 @@ func checkControllerRBACMatchesConfig(t *testing.T, release string, docs []map[s
 		findNameSuffix(docs, kindClusterRole, "-manager-role"),
 		controllerConfigRolePath, "dist/chart/templates/rbac/manager-role.yaml")
 
+	// The chart templates the talos-egress policy names from the release; the config names the default.
+	var egress string
+
+	for _, a := range containerArgs(findNameSuffix(docs, kindDeployment, "controller-manager")) {
+		if v, ok := strings.CutPrefix(fmt.Sprint(a), "--talos-egress-policy-name="); ok {
+			egress = v
+		}
+	}
+
+	configSecrets := find(configDocs, kindRole, "manager-role")
+	for _, r := range configSecrets["rules"].([]any) {
+		names, _ := r.(map[string]any)["resourceNames"].([]any)
+		for i, n := range names {
+			if v, ok := n.(string); ok && strings.HasPrefix(v, "ichor-controller-talos-egress") {
+				names[i] = egress + strings.TrimPrefix(v, "ichor-controller-talos-egress")
+			}
+		}
+	}
+
 	checkRBACRulesMatch(t, release, "Role manager-role (secrets)",
-		find(configDocs, kindRole, "manager-role"),
+		configSecrets,
 		findNameSuffix(docs, kindRole, "-manager-secrets-role"),
 		controllerConfigRolePath, "dist/chart/templates/rbac/manager-secrets-role.yaml")
 }

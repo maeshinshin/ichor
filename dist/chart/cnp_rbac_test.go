@@ -9,10 +9,17 @@ import (
 const resCNP = "ciliumnetworkpolicies"
 
 // TestControllerWritesOnlyItsOwnCiliumPolicies pins that update and delete on CiliumNetworkPolicies
-// are limited to the five names the controller writes, in the chart and in config/rbac, and that no
-// rule of the controller's roles grants update or delete on them without names.
+// are limited to the five names the controller writes, in the chart (whatever the release is called)
+// and in config/rbac, and that no rule of the controller's roles grants them without names.
 func TestControllerWritesOnlyItsOwnCiliumPolicies(t *testing.T) {
-	for _, release := range []string{"ichor", "prod"} {
+	fixed := []string{"ichor-controller-release-check", "ichor-controller-installer-image", "ichor-ui-oidc-egress"}
+
+	const defaultEgress = "ichor-controller-talos-egress"
+
+	checkCNPWrites(t, labelConfig, allRules(find(loadYAMLDocs(t, controllerConfigRolePath), kindRole, "manager-role")),
+		append(slices.Clone(fixed), defaultEgress, defaultEgress+"-image-factory"))
+
+	for _, release := range []string{"prod", "something-else"} {
 		docs := renderChart(t, release)
 
 		var egress string
@@ -23,57 +30,41 @@ func TestControllerWritesOnlyItsOwnCiliumPolicies(t *testing.T) {
 			}
 		}
 
-		if egress == "" {
-			t.Fatalf("release %s: the manager gets no --talos-egress-policy-name", release)
+		if egress == "" || egress == defaultEgress {
+			t.Fatalf("release %s: --talos-egress-policy-name = %q, want one templated from the release", release, egress)
 		}
 
-		want := []string{
-			"ichor-controller-release-check", "ichor-controller-installer-image", "ichor-ui-oidc-egress",
-			egress, egress + "-image-factory",
+		checkCNPWrites(t, "chart "+release, allRules(findNameSuffix(docs, kindRole, "-manager-secrets-role")),
+			append(slices.Clone(fixed), egress, egress+"-image-factory"))
+	}
+}
+
+func checkCNPWrites(t *testing.T, label string, rules []any, want []string) {
+	t.Helper()
+
+	var named int
+
+	for _, r := range rules {
+		rm, _ := r.(map[string]any)
+		if !slices.Contains(stringsOf(rm["resources"]), resCNP) {
+			continue
 		}
 
-		for label, rules := range map[string][]any{
-			"chart " + release: allRules(findNameSuffix(docs, kindRole, "-manager-secrets-role")),
-			"config/rbac":      allRules(find(loadYAMLDocs(t, controllerConfigRolePath), kindRole, "manager-role")),
-		} {
-			if label == "config/rbac" && release != "ichor" {
-				continue
-			}
-
-			if label == "config/rbac" {
-				want = []string{
-					"ichor-controller-release-check", "ichor-controller-installer-image", "ichor-ui-oidc-egress",
-					"ichor-controller-talos-egress", "ichor-controller-talos-egress-image-factory",
-				}
-			}
-
-			var named int
-
-			for _, r := range rules {
-				rm, _ := r.(map[string]any)
-				if !slices.Contains(stringsOf(rm["resources"]), resCNP) {
-					continue
-				}
-
-				verbs := stringsOf(rm["verbs"])
-				names := stringsOf(rm["resourceNames"])
-				writes := slices.Contains(verbs, "update") || slices.Contains(verbs, "delete")
-
-				switch {
-				case writes && len(names) == 0:
-					t.Errorf("%s: a rule grants %v on %s without resourceNames", label, verbs, resCNP)
-				case writes:
-					named++
-
-					if got := slices.Clone(names); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
-						t.Errorf("%s: update/delete resourceNames = %q, want %q", label, names, want)
-					}
-				}
-			}
-
-			if named != 1 {
-				t.Errorf("%s: %d named update/delete rules on %s, want 1", label, named, resCNP)
-			}
+		verbs, names := stringsOf(rm["verbs"]), stringsOf(rm["resourceNames"])
+		if !slices.Contains(verbs, "update") && !slices.Contains(verbs, "delete") {
+			continue
 		}
+
+		named++
+
+		if len(names) == 0 {
+			t.Errorf("%s: a rule grants %v on %s without resourceNames", label, verbs, resCNP)
+		} else if !slices.Equal(slices.Sorted(slices.Values(names)), slices.Sorted(slices.Values(want))) {
+			t.Errorf("%s: update/delete resourceNames = %q, want %q", label, names, want)
+		}
+	}
+
+	if named != 1 {
+		t.Errorf("%s: %d update/delete rules on %s, want 1", label, named, resCNP)
 	}
 }

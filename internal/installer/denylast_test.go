@@ -85,15 +85,18 @@ metadata: {name: a}
 func denyLastFixture(t *testing.T, failName string) (client.Client, *[]string) {
 	t.Helper()
 
-	crd := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "apiextensions.k8s.io/v1", "kind": kindCRD,
-		"metadata": map[string]any{"name": ciliumPolicyCRD},
-		"status":   map[string]any{"conditions": []any{map[string]any{"type": "Established", "status": "True"}}},
-	}}
+	crds, err := Decode([]byte(`apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: ciliumnetworkpolicies.cilium.io}
+status: {conditions: [{type: Established, status: "True"}]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var created []string
 
-	c := fake.NewClientBuilder().WithScheme(runtime.NewScheme()).WithObjects(crd).WithInterceptorFuncs(interceptor.Funcs{
+	c := fake.NewClientBuilder().WithScheme(runtime.NewScheme()).WithObjects(crds[0]).WithInterceptorFuncs(interceptor.Funcs{
 		Apply: func(_ context.Context, _ client.WithWatch, obj runtime.ApplyConfiguration, _ ...client.ApplyOption) error {
 			name := obj.(interface{ GetName() string }).GetName()
 			if name == failName {

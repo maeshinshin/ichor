@@ -105,13 +105,14 @@ func ValidateValues(user map[string]any, c ValidationContext) error {
 // garbage (measured, pkg/cni/cilium), so it runs only when the user set something: Ichor's own defaults
 // are rendered by every bootstrap and test. Rendering is offline, so what the Job decides from the live
 // cluster stays the Job's: monitoring.coreos.com/v1 is declared present (the chart refuses a ServiceMonitor
-// without it), and values that make the chart look up a ConfigMap (k8sServiceHostRef) are not rendered.
+// without it), and k8sServiceHost "auto", the one value that makes the chart `lookup` kube-public/cluster-info,
+// is not rendered: there is no cluster to look in.
 func templateCheck(user, effective map[string]any) error {
 	if len(user) == 0 {
 		return nil
 	}
 
-	if ref, _ := values.Get(effective, "k8sServiceHostRef.name"); ref != nil && ref != "" {
+	if host, _ := values.Get(effective, keyServiceHost); host == "auto" {
 		return nil
 	}
 

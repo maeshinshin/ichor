@@ -1,6 +1,6 @@
 # 0159. With kube-proxy enabled Ichor sets no KubePrism address, because the Talos guide's per-mode tabs say so
 
-Status: Accepted · Date: 2026-11-14 · Design section: CNI · Touches: 0013, 0099, 0113
+Status: Accepted, amended · Date: 2026-11-14 · Design section: CNI · Touches: 0013, 0099, 0113
 
 Decided: `k8sServiceHost` and `k8sServicePort` are set (`localhost`, `7445`) only when kube-proxy is replaced; with kube-proxy enabled neither is set and the chart's default applies, as the Talos v1.14 Cilium guide's kube-proxy-enabled tabs do. Because Ichor sets nothing there, the operator may set them in `spec.cni.cilium.values`; they are Ichor-owned, and refused, only when kube-proxy is replaced.
 
@@ -30,3 +30,7 @@ The two reference pages that described KubePrism as used in every mode now descr
 - Setting these keys in `replaced` mode stays refused.
 - If the Talos guide later adds KubePrism to its kube-proxy-enabled tabs, or the KubePrism page's general sentence is qualified otherwise, this record is revisited and the code follows the guide.
 - The values diagram in `docs/images/cni-values.light.drawio.svg` labels the KubePrism address as set only when kube-proxy is replaced, as this record decides.
+
+## Amendments
+
+Amendment 2026-11-29: `k8sServiceHostRef` is refused with `k8sServiceHost` and `k8sServicePort` when kube-proxy is replaced, because a ConfigMap reference would route around the address Ichor owns there; with kube-proxy enabled it is allowed alone (ADR 0099 amendment 2026-11-29).

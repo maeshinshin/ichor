@@ -41,6 +41,7 @@ const (
 	keyHostRoot       = "cgroup.hostRoot"
 	keyAutoMount      = "cgroup.autoMount.enabled"
 	keyServiceHost    = "k8sServiceHost"
+	keyServiceHostRef = "k8sServiceHostRef"
 	keyServicePort    = "k8sServicePort"
 	keyCapsAgent      = "securityContext.capabilities.ciliumAgent"
 	keyCapsCleanState = "securityContext.capabilities.cleanCiliumState"

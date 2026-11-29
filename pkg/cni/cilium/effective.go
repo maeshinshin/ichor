@@ -65,16 +65,20 @@ const clusterWideSecretsReason = "the Cilium agent, a privileged pod on every no
 const secretsNamespaceReason = "Cilium may read Secrets only in its own namespace, cilium-secrets"
 
 // OwnedKeysFor is OwnedKeys for a kube-proxy mode. With kube-proxy enabled Ichor sets no KubePrism address, so
-// the operator may (ADR 0159); in every other mode, replaced included, every key is Ichor's.
-// shortcut: the two KubePrism keys are the only mode-dependent ones; a third makes this a per-key mode set.
+// the operator may (ADR 0159); in every other mode, replaced included, every key is Ichor's. Replaced also owns
+// k8sServiceHostRef, which the chart refuses next to k8sServiceHost and which would route around the address.
+// shortcut: the KubePrism keys are the only mode-dependent ones; a third makes this a per-key mode set.
 func OwnedKeysFor(mode cni.KubeProxyMode) map[string]string {
-	if mode != cni.KubeProxyEnabled {
-		return OwnedKeys
-	}
-
 	keys := maps.Clone(OwnedKeys)
-	delete(keys, keyServiceHost)
-	delete(keys, keyServicePort)
+
+	switch mode {
+	case cni.KubeProxyEnabled:
+		delete(keys, keyServiceHost)
+		delete(keys, keyServicePort)
+	case cni.KubeProxyReplaced:
+		keys[keyServiceHostRef] = "Ichor owns the API server address when spec.cni.kubeProxy is replaced (ADR 0159), " +
+			"so a ConfigMap reference would route around it"
+	}
 
 	return keys
 }

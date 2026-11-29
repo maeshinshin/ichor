@@ -28,6 +28,10 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
   release record failed.
 - A slow or unanswered credential request no longer blocks the node, effective-config and
   kubeconfig pages for other callers or clusters.
+- `ichor adopt` re-run and `ichor create user --bootstrap` now finish an administrator that
+  was created but whose password was never stored, instead of leaving nobody able to sign in.
+- `ichor reclaim node` retries a write conflict when registering the node's address, and a
+  failure names `spec.discovery.addresses` and the address to add by hand.
 
 ### Docs
 

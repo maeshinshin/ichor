@@ -89,8 +89,8 @@ jobs:
         run: nix develop --command make docs-site-all
 
       # The release's own archives, so the digests baked into them stay; a tag whose chart is not in
-      # ghcr is skipped only when it has no published release; a published release without its chart, or a gh
-      # failure other than "release not found", fails the step. The index is written even when empty, so
+      # ghcr is skipped only when it has no published release (a 404 from the release API); a published release
+      # without its chart, or any other gh failure after three tries, fails the step. The index is written even when empty, so
       # `helm repo add` works before the first release.
       - name: Helm repository
         env:
@@ -102,11 +102,15 @@ jobs:
           for tag in $(git tag -l "v*"); do
             [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
             # a chart can reach ghcr from a release that never finished; only a published release counts.
-            # No release or a draft skips the tag; any other gh failure fails the step.
-            draft=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>&1) || {
-              [[ $draft == *"release not found"* ]] || { echo "::error::gh release view $tag: $draft"; exit 1; }
-              draft=true
-            }
+            # The tags endpoint lists published releases only: a 404 skips the tag. Any other failure (gh release
+            # view reports "release not found" even for a 5xx) is retried, three tries 5 s apart, then fails the step.
+            draft=
+            for attempt in 1 2 3; do
+              draft=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .draft 2>&1) && break
+              [[ $draft == *"(HTTP 404)"* ]] && { draft=true; break; }
+              [[ $attempt == 3 ]] && { echo "::error::gh api releases/tags/$tag: $draft"; exit 1; }
+              sleep 5
+            done
             [[ $draft == false ]] \
               || { echo "::warning::$tag has no published GitHub release, left out of the Helm repository"; continue; }
             # a published release has its chart (publish pushes it first), so a pull that keeps failing fails the step

@@ -521,10 +521,15 @@ func docsHelmScript(t *testing.T) string {
 
 const pullOK = "touch site/dist-all/charts/c"
 
-// The Helm repository index is built from a published release's chart. Only "no release" and a draft leave a tag out; a gh
-// failure, or a chart that cannot be pulled from a published release, fails the step instead of dropping the version.
+// The Helm repository index is built from a published release's chart. Only a 404 from the tags endpoint (it lists published
+// releases only) and a draft leave a tag out; any other gh failure is retried and then fails the step, as does a chart that
+// cannot be pulled from a published release.
 func TestDocsHelmIndexFailsClosed(t *testing.T) {
 	script := docsHelmScript(t)
+
+	// gh api is called in the new script; `gh release view` is what the old one called, and it answers "release not found"
+	// whatever the REST lookup did, a 5xx included.
+	flaky := "n=$(cat n 2>/dev/null || echo 0); echo $((n+1)) > n; [ $n -ge 1 ] || { echo 'gh: Bad Gateway (HTTP 502)' >&2; exit 1; }; echo false"
 
 	cases := []struct {
 		name, gh, helm string
@@ -532,8 +537,9 @@ func TestDocsHelmIndexFailsClosed(t *testing.T) {
 		wantChart      bool
 	}{
 		{"published, pull fails", "echo false", "echo 503 >&2; exit 1", true, false},
-		{"gh fails", "echo 'HTTP 502' >&2; exit 1", pullOK, true, false},
-		{"no release", "echo 'release not found' >&2; exit 1", pullOK, false, false},
+		{"REST 502 three times while gh says release not found", "echo 'gh: Bad Gateway (HTTP 502)' >&2; exit 1", pullOK, true, false},
+		{"REST 502 then published", flaky, pullOK, false, true},
+		{"404", "echo 'gh: Not Found (HTTP 404)' >&2; exit 1", pullOK, false, false},
 		{"draft", "echo true", pullOK, false, false},
 		{"published, pull works", "echo false", pullOK, false, true},
 	}
@@ -547,7 +553,7 @@ func TestDocsHelmIndexFailsClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			shims := map[string]string{"git": "echo v1.2.3", "gh": c.gh, "sleep": "true"}
+			shims := map[string]string{"git": "echo v1.2.3", "gh": "case $1 in release) echo 'release not found' >&2; exit 1;; esac\n" + c.gh, "sleep": "true"}
 			for name, body := range shims {
 				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil { //nolint:gosec // a test shim
 					t.Fatal(err)
@@ -562,7 +568,7 @@ func TestDocsHelmIndexFailsClosed(t *testing.T) {
 
 			cmd := exec.Command("bash", "-euo", "pipefail", "-c", "mkdir -p site/dist-all/charts\n"+script)
 			cmd.Dir = dir
-			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GH_REPO=o/r")
 
 			out, err := cmd.CombinedOutput()
 			if failed := err != nil; failed != c.wantFail {

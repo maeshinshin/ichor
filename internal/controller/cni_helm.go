@@ -307,6 +307,20 @@ func AdvanceCNIHelmJob(
 			}
 		}
 
+		// One Cilium Helm Job per cluster at a time: wait for another that has not finished (the next
+		// pass starts this one, with the values then current).
+		var others batchv1.JobList
+		if err := c.List(ctx, &others, client.InNamespace(cniJobNamespace),
+			client.MatchingLabels{cniClusterLabel: cniHelmClusterHash(cluster)}); err != nil {
+			return false, err
+		}
+
+		for i := range others.Items {
+			if done, failed := jobOutcome(&others.Items[i]); !done && failed == nil {
+				return false, nil
+			}
+		}
+
 		// The image is resolved and verified before anything is created: a refusal is an *installerImageError
 		// and no Job starts.
 		image, err := cniJobImage(ctx, c, images, inst, recorder)
@@ -400,9 +414,10 @@ func newCNIHelmJob(
 		"--namespace=" + cluster.Namespace,
 		"--kube-proxy=" + string(mode),
 		"--storage-namespace=" + storageNS,
-		// Safe: the callers hold the cluster's operation lock, so at most one such Job per cluster
-		// runs at a time, and the release record is Helm's own lock. A pending-* record left by a
-		// killed run is therefore stale and Apply may repair it at once, not after its timeout.
+		// Safe: AdvanceCNIHelmJob creates no Job while another one of the cluster (same cniClusterLabel,
+		// salted ones included) has not finished, so at most one such Job per cluster runs at a time. A
+		// pending-* record left by a killed run is therefore stale and Apply may repair it at once, not
+		// after its timeout. The operation lock alone does not give this: the hand-over re-enters it.
 		"--exclusive",
 	}
 	if takeover {

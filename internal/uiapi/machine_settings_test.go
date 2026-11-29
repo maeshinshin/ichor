@@ -17,11 +17,14 @@ limitations under the License.
 package uiapi
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -202,5 +205,30 @@ func TestNetworkFromPBRefusesWhatTheCRDRefuses(t *testing.T) {
 	ok := static(&pb.MachineNetwork{Gateway: "fd00::1", DnsServers: five[:4]})
 	if _, err := NetworkFromPB(ok, ichorv1alpha1.TalosMachineIdentity{}, nil); err != nil {
 		t.Fatalf("four DNS servers, fd00::1 and 10.0.0.1/24 must be accepted: %v", err)
+	}
+}
+
+// TestMaxNetworkItemsMatchesTheCRD reads maxItems of spec.network.addresses and dnsServers from the generated CRD.
+func TestMaxNetworkItemsMatchesTheCRD(t *testing.T) {
+	raw, err := os.ReadFile("../../config/crd/bases/ichor.maesh.dev_talosmachines.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var crd apiextv1.CustomResourceDefinition
+	if err := yaml.Unmarshal(raw, &crd); err != nil {
+		t.Fatal(err)
+	}
+
+	network := crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"].Properties["network"]
+	for _, field := range []string{"addresses", "dnsServers"} {
+		got := int64(-1)
+		if m := network.Properties[field].MaxItems; m != nil {
+			got = *m
+		}
+
+		if got != maxNetworkItems {
+			t.Errorf("CRD spec.network.%s maxItems = %d, maxNetworkItems = %d", field, got, maxNetworkItems)
+		}
 	}
 }

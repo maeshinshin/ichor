@@ -16,6 +16,36 @@
   controller's namespace. A script passing another value now fails before anything is
   written.
 
+## v0.3.7 (2026-11-29)
+
+A patch release of fixes to v0.3.6. No CRD field is added or removed.
+
+### Fixes
+
+- `ichor adopt` refuses a cluster whose Talos config disables kube-proxy while the
+  `kube-system/kube-proxy` DaemonSet still runs, instead of recording
+  `spec.cni.kubeProxy: replaced` beside it. It offers two remedies: delete the DaemonSet
+  and ConfigMap, or re-enable kube-proxy in the Talos machine config first and then use
+  `enabled`.
+- `ichor bootstrap cni --kube-proxy replaced` refuses to install Cilium while the
+  `kube-system/kube-proxy` DaemonSet still runs. Its `--kube-proxy enabled` remedy says to
+  re-enable kube-proxy in the Talos machine config first.
+- A `TalosCluster` registry host port must be 1-65535, and a bracketed host must be an
+  IPv6 literal. Stored values are not re-checked until edited.
+- `CAClientsNotRestarted` is set False with the documented reason `ClientsBack` when a
+  later CA rotation's clients come back.
+- The CA rotation client wait now times out when an OnDelete agent replacement keeps
+  flapping: its clock restarts only when more replacements are Ready than before, not on
+  every change.
+- `CAClientsNotRestarted` is no longer lowered for a workload that was never restarted
+  (for example when an admission webhook refused the restart). A workload counts as back
+  once it is restarted and available. ADR 0063 is amended.
+
+### Docs
+
+- The no-CNI guide says how to remove a running kube-proxy before choosing `replaced`, or how to re-enable it in Talos first.
+- The Helm install page has its Network policies section again.
+
 ## v0.3.6 (2026-11-28)
 
 A patch release of fixes to v0.3.5: `ichor adopt` finishes an Ichor install that an

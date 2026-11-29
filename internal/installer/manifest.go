@@ -22,8 +22,10 @@ package installer
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -110,4 +112,28 @@ func isInstallerRBAC(o *unstructured.Unstructured) bool {
 	}
 
 	return false
+}
+
+// DefaultDenyLast returns objs with the CiliumNetworkPolicy named *default-deny moved to the end, the
+// rest in their order. A deny applied before an allow cuts off the pods the allow serves, and a caller
+// that stops at its first error would leave the deny without the allows after it.
+func DefaultDenyLast(objs []*unstructured.Unstructured) []*unstructured.Unstructured {
+	isDeny := func(o *unstructured.Unstructured) bool {
+		return o.GetKind() == "CiliumNetworkPolicy" && strings.HasSuffix(o.GetName(), "default-deny")
+	}
+
+	out := slices.Clone(objs)
+	slices.SortStableFunc(out, func(a, b *unstructured.Unstructured) int {
+		return cmp.Compare(btoi(isDeny(a)), btoi(isDeny(b)))
+	})
+
+	return out
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+
+	return 0
 }

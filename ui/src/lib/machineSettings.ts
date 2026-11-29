@@ -15,7 +15,9 @@ export const isValidMac = (s: string) => macRe.test(s)
 function isIpv6(s: string): boolean {
   if (!s.includes(':') || !/^[0-9a-fA-F:.]+$/.test(s)) return false
   try {
-    return new URL(`http://[${s}]/`).hostname !== ''
+    // The CRD's isIP refuses an IPv4-mapped address; the URL parser writes every spelling of one as [::ffff:...].
+    const host = new URL(`http://[${s}]/`).hostname
+    return host !== '' && !host.startsWith('[::ffff:')
   } catch {
     return false
   }
@@ -35,6 +37,9 @@ export function isCidr(s: string): boolean {
 }
 
 // splitList reads a list typed with commas, spaces or new lines between the items.
+// maxNetworkItems is the CRD's MaxItems on addresses and dnsServers.
+export const maxNetworkItems = 4
+
 export const splitList = (s: string): string[] => s.split(/[\s,]+/).filter((x) => x !== '')
 
 // NicOption is what the NIC picker reads from a link: a discovered NIC (Machine.discoveredLinks) or
@@ -104,10 +109,12 @@ export function networkChoice(f: NetworkForm): NetworkChoice {
 
   if (static_) {
     if (addresses.length === 0) errors.addresses = 'network.errAddressRequired'
+    else if (addresses.length > maxNetworkItems) errors.addresses = 'network.errTooMany'
     else if (!addresses.every(isCidr)) errors.addresses = 'network.errAddress'
     if (gateway !== '' && !isIp(gateway)) errors.gateway = 'network.errGateway'
   }
-  if (!dns.every(isIp)) errors.dns = 'network.errDns'
+  if (dns.length > maxNetworkItems) errors.dns = 'network.errTooMany'
+  else if (!dns.every(isIp)) errors.dns = 'network.errDns'
 
   const vlanText = f.vlan.trim()
   const vlan = vlanText === '' ? 0 : Number(vlanText)

@@ -169,3 +169,9 @@ test('the NIC form starts on the first card with a link, and says so only when i
   assert.equal(defaultLink(choices.map((c) => ({ ...c, up: false }))), undefined, 'no card has a link: the person picks')
   assert.equal(defaultLink([]), undefined)
 })
+
+test('the network form refuses what the CRD refuses: a fifth item, an IPv4-mapped address', () => {
+  assert.equal(networkChoice(form({ mac: 'aa:bb:cc:dd:ee:ff', dns: '1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4 9.9.9.9' })).errors.dns, 'network.errTooMany')
+  assert.equal(networkChoice(form({ mac: 'aa:bb:cc:dd:ee:ff', dns: '1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4' })).errors.dns, undefined)
+  assert.equal(isIp('::ffff:1.1.1.1'), false)
+})

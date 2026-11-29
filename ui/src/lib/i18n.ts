@@ -233,6 +233,7 @@ export const en = {
   'network.errAddressRequired': 'Give at least one address for static addressing.',
   'network.errAddress': 'Each address needs a prefix length, like 192.168.1.10/24.',
   'network.errGateway': 'The gateway must be an IP address.',
+  'network.errTooMany': 'At most 4 addresses or DNS servers.',
   'network.errDns': 'Each DNS server must be an IP address.',
   'network.errVlan': 'Use a whole number from 1 to 4094.',
 

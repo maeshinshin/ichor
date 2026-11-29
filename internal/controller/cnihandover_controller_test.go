@@ -696,6 +696,45 @@ var _ = Describe("CNIHandoverReconciler", func() {
 		Expect(getCluster(cluster).Status.CNI).To(Or(BeNil(), HaveField("JobFailures", BeZero())))
 	})
 
+	It("never runs a second Cilium Helm Job while the first one is still running", func() {
+		cluster := newTestCiliumCluster()
+		ciliumDaemonSet()(true)
+
+		reconcileHandoverOK(r, cluster)
+		first := cniJob(cluster)
+
+		setValues(cluster, `{"operator":{"replicas":2}}`)
+		reconcileHandoverOK(r, cluster)
+		reconcileHandoverOK(r, cluster)
+		Expect(cniJobCount(cluster)).To(Equal(1), "the running Job is the only one")
+		Expect(conditionOf(cluster, ichorv1alpha1.ConditionCNIValuesApplied).Reason).To(Equal("Applying"))
+
+		// Once it has finished, the next pass starts exactly one Job, for the new values.
+		setJobCondition(first, batchv1.JobComplete, "")
+		helmRelease(1, "deployed", effectiveValues(cluster))
+		reconcileHandoverOK(r, cluster)
+		Expect(cniJobCount(cluster)).To(Equal(2))
+		Expect(cniJob(cluster).Name).NotTo(Equal(first.Name))
+	})
+
+	It("a Node joining while the hand-over Job runs does not start a second Job", func() {
+		cluster := newTestPresetCluster(ciliumName)
+		edited := getCluster(cluster)
+		edited.Spec.ControlPlane.Count = 3
+		Expect(k8sClient.Update(ctx, edited)).To(Succeed())
+		ciliumDaemonSet()(true)
+
+		newTestNode("join-a", true)
+		DeferCleanup(func() { _ = k8sClient.Delete(ctx, &corev1.Node{Name: "join-a"}) })
+		reconcileHandoverOK(r, cluster)
+		Expect(cniJobCount(cluster)).To(Equal(1))
+
+		newTestNode("join-b", true)
+		DeferCleanup(func() { _ = k8sClient.Delete(ctx, &corev1.Node{Name: "join-b"}) })
+		reconcileHandoverOK(r, cluster)
+		Expect(cniJobCount(cluster)).To(Equal(1))
+	})
+
 	It("removes the failed Job of an edit that was reverted, and retries a re-set edit with a new Job", func() {
 		cluster := newTestCiliumCluster()
 		ciliumDaemonSet()(true)

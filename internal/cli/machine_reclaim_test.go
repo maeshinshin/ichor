@@ -20,13 +20,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/pkg/reclaim"
 )
 
@@ -294,5 +299,61 @@ func TestMachineReclaimClusterIsCheckedBeforeTheReset(t *testing.T) {
 				t.Errorf("the node was reset before the refusal: %v", h.node.resets)
 			}
 		})
+	}
+}
+
+func discoveryClusterClient(t *testing.T, updateErr func(n int) error) (client.Client, *int) {
+	t.Helper()
+
+	c := newTestCluster()
+	updates := 0
+
+	k := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(c).WithInterceptorFuncs(interceptor.Funcs{
+		Update: func(ctx context.Context, cl client.WithWatch, obj client.Object, o ...client.UpdateOption) error {
+			updates++
+			if err := updateErr(updates); err != nil {
+				return err
+			}
+
+			return cl.Update(ctx, obj, o...)
+		},
+	}).Build()
+
+	return k, &updates
+}
+
+func TestRegisterDiscoveryAddress_RetriesAConflict(t *testing.T) {
+	k, updates := discoveryClusterClient(t, func(n int) error {
+		if n == 1 {
+			return apierrors.NewConflict(schema.GroupResource{}, "c", errors.New("stale"))
+		}
+
+		return nil
+	})
+	c := newTestCluster()
+
+	if err := registerDiscoveryAddress(context.Background(), k, c.Namespace, c.Name, "192.0.2.7"); err != nil {
+		t.Fatalf("registerDiscoveryAddress: %v", err)
+	}
+
+	var got ichorv1alpha1.TalosCluster
+	if err := k.Get(context.Background(), client.ObjectKeyFromObject(c), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Spec.Discovery == nil || !slices.Contains(got.Spec.Discovery.Addresses, "192.0.2.7") || *updates != 2 {
+		t.Errorf("discovery = %+v after %d updates, want the address after 2", got.Spec.Discovery, *updates)
+	}
+}
+
+func TestRegisterDiscoveryAddress_AFailureSaysHowToAddItByHand(t *testing.T) {
+	k, _ := discoveryClusterClient(t, func(int) error {
+		return apierrors.NewConflict(schema.GroupResource{}, "c", errors.New("stale"))
+	})
+	c := newTestCluster()
+
+	err := registerDiscoveryAddress(context.Background(), k, c.Namespace, c.Name, "192.0.2.7")
+	if err == nil || !strings.Contains(err.Error(), "spec.discovery.addresses") || !strings.Contains(err.Error(), "192.0.2.7") {
+		t.Fatalf("error = %v, want the field and the address named", err)
 	}
 }

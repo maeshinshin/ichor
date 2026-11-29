@@ -279,23 +279,27 @@ func adminState(ctx context.Context, k client.Reader, ns, name string) (user, cr
 }
 
 // signInUnfinished is the evidence of a part-failed sign-in run on an ichor-ui that has users on: no IchorUser
-// holds the admin role at all (whatever its name), or the credentials Secret is missing.
+// holds the admin role at all (whatever its name), the credentials Secret is missing, or no admin has an entry
+// in it (nobody can sign in).
 func signInUnfinished(ctx context.Context, k client.Reader, ns string) (bool, error) {
 	var users ichorv1alpha1.IchorUserList
 	if err := k.List(ctx, &users, client.InNamespace(ns)); err != nil {
 		return false, fmt.Errorf("sign-in: listing the IchorUsers: %w", err)
 	}
 
-	if !slices.ContainsFunc(users.Items, func(u ichorv1alpha1.IchorUser) bool { return slices.Contains(u.Spec.Roles, ichorauth.RoleAdmin) }) {
+	admins := slices.DeleteFunc(users.Items, func(u ichorv1alpha1.IchorUser) bool { return !slices.Contains(u.Spec.Roles, ichorauth.RoleAdmin) })
+	if len(admins) == 0 {
 		return true, nil
 	}
 
-	err := k.Get(ctx, types.NamespacedName{Namespace: ns, Name: ichorauth.CredentialsSecretName}, &corev1.Secret{})
+	var sec corev1.Secret
+
+	err := k.Get(ctx, types.NamespacedName{Namespace: ns, Name: ichorauth.CredentialsSecretName}, &sec)
 	if err != nil && !apierrors.IsNotFound(err) {
 		return false, fmt.Errorf("sign-in: reading the credentials Secret: %w", err)
 	}
 
-	return err != nil, nil
+	return err != nil || !slices.ContainsFunc(admins, func(u ichorv1alpha1.IchorUser) bool { return len(sec.Data[u.Name]) > 0 }), nil
 }
 
 // ensureAdmin makes the first administrator whole and returns the generated password, or "" when the

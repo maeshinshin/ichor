@@ -19,9 +19,9 @@ export function passwordOk(p: string): boolean {
   return [...p].length >= minPasswordLength
 }
 
-// userNameOk mirrors what the CRD accepts for a user name: a DNS-1123 label.
+// userNameOk mirrors the IchorUser CRD: a lower-case DNS label starting with a letter, at most 63 characters.
 export function userNameOk(name: string): boolean {
-  return /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(name)
+  return /^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$/.test(name)
 }
 
 export function isForbidden(err: unknown): boolean {

@@ -3,7 +3,7 @@
 const hostnameRe = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/
 
 export function isValidHostname(h: string): boolean {
-  return h === '' || (h.length <= 253 && hostnameRe.test(h))
+  return h === '' || (h.length <= 253 && hostnameRe.test(h) && h.split('.').every((l) => l.length <= 63))
 }
 
 export type DiskSelector = { wwid?: string; serial?: string; byIdPath?: string; busPath?: string; devPath?: string }

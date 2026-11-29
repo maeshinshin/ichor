@@ -576,7 +576,8 @@ func (e *TalosEgress) syncFactory(ctx context.Context, app string, targets []url
 	})
 }
 
-// +kubebuilder:rbac:groups=cilium.io,namespace=ichor-system,resources=ciliumnetworkpolicies,verbs=get;list;create;update;delete
+// +kubebuilder:rbac:groups=cilium.io,namespace=ichor-system,resources=ciliumnetworkpolicies,verbs=get;list;create
+// +kubebuilder:rbac:groups=cilium.io,namespace=ichor-system,resources=ciliumnetworkpolicies,resourceNames=ichor-controller-release-check;ichor-controller-installer-image;ichor-ui-oidc-egress;ichor-controller-talos-egress;ichor-controller-talos-egress-image-factory,verbs=update;delete
 // +kubebuilder:rbac:groups=ichor.maesh.dev,resources=talosclusters;talosmachines;talosetcdbackups;machinereclaims;talosstorages,verbs=get;list;watch
 
 // Reconcile keeps the policy current. Every watched change maps to the same key.

@@ -388,7 +388,18 @@ rules:
   - ciliumnetworkpolicies
   verbs:
   - create
-  - delete
   - get
   - list
+- apiGroups:
+  - cilium.io
+  resourceNames:
+  - ichor-controller-installer-image
+  - ichor-controller-release-check
+  - ichor-controller-talos-egress
+  - ichor-controller-talos-egress-image-factory
+  - ichor-ui-oidc-egress
+  resources:
+  - ciliumnetworkpolicies
+  verbs:
+  - delete
   - update

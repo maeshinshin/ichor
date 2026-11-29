@@ -75,10 +75,9 @@ type TalosClusterControlPlane struct {
 // it over its own defaults and then applies its own keys last.
 type TalosClusterCNICilium struct {
 	// values is the user layer of Cilium's Helm values. Effective values are Ichor's defaults,
-	// then these deep-merged on top, then the Ichor-owned keys (ipam.mode,
-	// securityContext.capabilities.ciliumAgent, securityContext.capabilities.cleanCiliumState,
-	// cgroup.autoMount.enabled, cgroup.hostRoot, k8sServiceHost, k8sServicePort,
-	// kubeProxyReplacement, tunnelProtocol); a value for an owned key is a validation error.
+	// then these deep-merged on top, then the Ichor-owned keys; a value for an owned key is a
+	// validation error. The owned keys depend on the kube-proxy mode and are listed in
+	// docs/concepts/cni.md.
 	// The merged values must stay under 64 KiB.
 	// +kubebuilder:validation:Type=object
 	// +kubebuilder:pruning:PreserveUnknownFields

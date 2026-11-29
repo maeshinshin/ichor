@@ -14,7 +14,7 @@ import (
 )
 
 // At returns the schema at path in the generated CRD for plural (e.g. "talosclusters"); path is
-// dot-separated from the root ("spec.discovery.cidrs"), with "[]" for a list's items ("spec.disks[].name").
+// dot-separated from the root ("spec.discovery.cidrs"), with "[]" for a list's items ("spec.disks[].name"); an empty path is the root.
 func At(t *testing.T, plural, path string) apiextv1.JSONSchemaProps {
 	t.Helper()
 
@@ -32,7 +32,11 @@ func At(t *testing.T, plural, path string) apiextv1.JSONSchemaProps {
 
 	s := *crd.Spec.Versions[0].Schema.OpenAPIV3Schema
 
-	for _, seg := range strings.Split(strings.ReplaceAll(path, "[]", ".[]"), ".") {
+	for seg := range strings.SplitSeq(strings.ReplaceAll(path, "[]", ".[]"), ".") {
+		if seg == "" {
+			continue
+		}
+
 		if seg == "[]" {
 			s = *s.Items.Schema
 			continue
@@ -65,7 +69,7 @@ func deref(p *int64) int64 {
 
 // Rules joins the text of every x-kubernetes-validations rule on s, for a Contains check.
 func Rules(s apiextv1.JSONSchemaProps) string {
-	var rules []string
+	rules := make([]string, 0, len(s.XValidations))
 	for _, v := range s.XValidations {
 		rules = append(rules, v.Rule)
 	}

@@ -127,7 +127,7 @@ func newNoCNIFlow(t *testing.T) *noCNIFlow {
 	}
 
 	d.Target = fake.NewClientBuilder().WithScheme(newTestScheme(t)).
-		WithObjects(node("cp", flowCPAddr, "10.244.0.0/24"), node("wk", flowWKAddr, nodeCIDR)).Build()
+		WithObjects(node("cp", flowCPAddr, "10.244.0.0/24"), node("wk", flowWKAddr, nodeCIDR), testDS("kube-proxy", "registry.k8s.io/kube-proxy:v1.36.6")).Build()
 
 	members := []ClusterMember{
 		{Hostname: "cp", Addresses: []string{flowCPAddr}, Role: roleControlPlane},

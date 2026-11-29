@@ -747,7 +747,7 @@ func (st *adoptState) inspect(ctx context.Context, deps adoptDeps) error {
 		st.kubeProxy = cmp.Or(st.cluster.Spec.CNI.KubeProxy, kubeProxyEnabled)
 	case k8s != nil:
 		// No CNI: there is no Cilium side to compare with, the Talos side alone decides.
-		mode, err := detectKubeProxy(k8s, first.Facts.KubeProxyEnabled, st.unmanaged || st.installCilium)
+		mode, err := detectKubeProxy(k8s, first.Facts.KubeProxyEnabled, st.unmanaged, st.installCilium)
 		if err != nil {
 			return fmt.Errorf("adopt: %w", err)
 		}

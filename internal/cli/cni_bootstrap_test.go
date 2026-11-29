@@ -225,10 +225,12 @@ func TestCNIBootstrap_LiveKubeProxy(t *testing.T) {
 		name, mode string
 		live       bool
 		refused    bool
+		want       string
 	}{
-		{"replaced with a live DaemonSet", kubeProxyReplaced, true, true},
-		{"replaced without one", kubeProxyReplaced, false, false},
-		{"enabled with a live DaemonSet", kubeProxyEnabled, true, false},
+		{"replaced with a live DaemonSet", kubeProxyReplaced, true, true, "--kube-proxy enabled"},
+		{"replaced without one", kubeProxyReplaced, false, false, ""},
+		{"enabled with a live DaemonSet", kubeProxyEnabled, true, false, ""},
+		{"enabled without a DaemonSet", kubeProxyEnabled, false, true, "--kube-proxy replaced"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			objs := noCNINodes()
@@ -241,7 +243,7 @@ func TestCNIBootstrap_LiveKubeProxy(t *testing.T) {
 
 			err := runCNIBootstrap(context.Background(), r.deps)
 			if tc.refused {
-				if err == nil || !strings.Contains(err.Error(), "kube-system/kube-proxy") || !strings.Contains(err.Error(), "--kube-proxy enabled") || !strings.Contains(err.Error(), "KubeProxyConfig") || len(r.calls) != 0 {
+				if err == nil || !strings.Contains(err.Error(), "kube-system/kube-proxy") || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "KubeProxyConfig") || (tc.live && !strings.Contains(err.Error(), "disabled in Talos")) || len(r.calls) != 0 {
 					t.Fatalf("err = %v, calls = %d; want a refusal naming the DaemonSet and the remedy, no install", err, len(r.calls))
 				}
 

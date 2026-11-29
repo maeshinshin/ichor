@@ -203,14 +203,14 @@ func TestDetectKubeProxy(t *testing.T) {
 				f = factsFor(t, ciliumCM(tc.kpr))
 			}
 
-			got, err := detectKubeProxy(f, tc.talosEnabled, tc.unmanaged)
+			got, err := detectKubeProxy(f, tc.talosEnabled, tc.unmanaged, false)
 			if (err != nil) != tc.wantErr || got != tc.want {
 				t.Fatalf("got %q, %v; want %q, err=%v", got, err, tc.want, tc.wantErr)
 			}
 		})
 	}
 
-	if _, err := detectKubeProxy(factsFor(t), true, false); err == nil {
+	if _, err := detectKubeProxy(factsFor(t), true, false, false); err == nil {
 		t.Error("managed with no cilium-config: want an error")
 	}
 }
@@ -220,7 +220,7 @@ func TestDetectKubeProxy_LiveDaemonSet(t *testing.T) {
 
 	// Talos says disabled but the DaemonSet still runs: Cilium replacement would run beside it.
 	for _, unmanaged := range []bool{false, true} {
-		got, err := detectKubeProxy(factsFor(t, ciliumCM(kprTrue), kp), false, unmanaged)
+		got, err := detectKubeProxy(factsFor(t, ciliumCM(kprTrue), kp), false, unmanaged, false)
 		if err == nil || got != "" || !strings.Contains(err.Error(), "kube-system/kube-proxy") ||
 			!strings.Contains(err.Error(), "ichor set kube-proxy replaced") || !strings.Contains(err.Error(), "KubeProxyConfig") {
 			t.Errorf("disabled + live kube-proxy (unmanaged=%v): got %q, %v; want a refusal naming the DaemonSet and the remedy", unmanaged, got, err)
@@ -228,12 +228,29 @@ func TestDetectKubeProxy_LiveDaemonSet(t *testing.T) {
 	}
 
 	// Control: disabled and no DaemonSet is replaced.
-	if got, err := detectKubeProxy(factsFor(t, ciliumCM(kprTrue)), false, false); err != nil || got != string(cni.KubeProxyReplaced) {
+	if got, err := detectKubeProxy(factsFor(t, ciliumCM(kprTrue)), false, false, false); err != nil || got != string(cni.KubeProxyReplaced) {
 		t.Errorf("disabled, no DaemonSet: got %q, %v; want replaced", got, err)
 	}
 
 	// Enabled with the DaemonSet is the ordinary case.
-	if got, err := detectKubeProxy(factsFor(t, ciliumCM("false"), kp), true, false); err != nil || got != string(cni.KubeProxyEnabled) {
+	if got, err := detectKubeProxy(factsFor(t, ciliumCM("false"), kp), true, false, false); err != nil || got != string(cni.KubeProxyEnabled) {
 		t.Errorf("enabled + DaemonSet: got %q, %v; want enabled", got, err)
+	}
+}
+
+// Installing Cilium with replacement off where no kube-proxy runs would leave Services unrouted.
+func TestDetectKubeProxy_InstallWithoutDaemonSet(t *testing.T) {
+	got, err := detectKubeProxy(factsFor(t), true, false, true)
+	if err == nil || got != "" || !strings.Contains(err.Error(), "kube-system/kube-proxy") {
+		t.Errorf("install, Talos enabled, no DaemonSet: got %q, %v; want a refusal naming the DaemonSet", got, err)
+	}
+
+	kp := testDS("kube-proxy", "registry.k8s.io/kube-proxy:v1.34.1")
+	if got, err := detectKubeProxy(factsFor(t, kp), true, false, true); err != nil || got != string(cni.KubeProxyEnabled) {
+		t.Errorf("install, Talos enabled, DaemonSet: got %q, %v; want enabled", got, err)
+	}
+
+	if got, err := detectKubeProxy(factsFor(t), false, false, true); err != nil || got != string(cni.KubeProxyReplaced) {
+		t.Errorf("install, Talos disabled, no DaemonSet: got %q, %v; want replaced", got, err)
 	}
 }

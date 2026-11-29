@@ -270,7 +270,7 @@ func liveTunnel(cm map[string]string) string {
 // or adopt reads the cluster as Talos-disabled and refuses.
 const kubeProxyTalosReenable = "re-enable kube-proxy in the Talos machine config (a KubeProxyConfig document with `enabled: true`; before Talos v1.14, `cluster.proxy.disabled: false`)"
 
-func detectKubeProxy(f *k8sFacts, talosEnabled, unmanaged bool) (string, error) {
+func detectKubeProxy(f *k8sFacts, talosEnabled, unmanaged, installCilium bool) (string, error) {
 	talosMode := string(cni.KubeProxyReplaced)
 	if talosEnabled {
 		talosMode = string(cni.KubeProxyEnabled)
@@ -285,7 +285,13 @@ func detectKubeProxy(f *k8sFacts, talosEnabled, unmanaged bool) (string, error) 
 			k8sFactsSystemNamespace, k8sFactsSystemNamespace, kubeProxyTalosReenable)
 	}
 
-	if unmanaged {
+	// Installing Cilium with replacement off while no kube-proxy runs leaves Services unrouted.
+	if talosEnabled && installCilium && !f.KubeProxyDaemonSet {
+		return "", fmt.Errorf("kube-proxy is enabled in Talos but the DaemonSet %s/kube-proxy does not exist, so nothing would route Services once Cilium is installed without replacement; "+
+			"wait for Talos to start kube-proxy, or disable it in Talos and run adopt again", k8sFactsSystemNamespace)
+	}
+
+	if unmanaged || installCilium {
 		return talosMode, nil
 	}
 

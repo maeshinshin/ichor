@@ -485,7 +485,7 @@ func TestBootstrapUserFinishesAnAdminWithoutAPassword(t *testing.T) {
 	k := adminWithoutPassword(t)
 	spec := userSpec{Name: testAdminName, Roles: []string{ichorauth.RoleAdmin}}
 
-	if err := createUserWithPassword(ctx, k, ichorControllerNamespace, spec, testUserPassword, time.Now(), io.Discard); err != nil {
+	if err := createUserWithPassword(ctx, k, spec, testUserPassword, time.Now(), io.Discard); err != nil {
 		t.Fatalf("bootstrap on an admin with no credential entry: %v", err)
 	}
 
@@ -494,7 +494,7 @@ func TestBootstrapUserFinishesAnAdminWithoutAPassword(t *testing.T) {
 		t.Fatalf("no credential entry written: %v", err)
 	}
 
-	err := createUserWithPassword(ctx, k, ichorControllerNamespace, spec, "another password entirely", time.Now(), io.Discard)
+	err := createUserWithPassword(ctx, k, spec, "another password entirely", time.Now(), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("bootstrap with an existing entry: %v, want a refusal", err)
 	}

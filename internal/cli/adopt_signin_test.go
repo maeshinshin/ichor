@@ -526,7 +526,7 @@ func TestAdoptSignIn_SignInUnfinishedWhenTheAdminHasNoPassword(t *testing.T) {
 		t.Fatalf("first run: %v\n%s", err, f.env.stderr.String())
 	}
 
-	if done, err := signInUnfinished(ctx, f.env.k8s, ichorControllerNamespace); err != nil || done {
+	if done, err := signInUnfinished(ctx, f.env.k8s); err != nil || done {
 		t.Fatalf("signInUnfinished after a full run = %v, %v, want false", done, err)
 	}
 
@@ -535,7 +535,7 @@ func TestAdoptSignIn_SignInUnfinishedWhenTheAdminHasNoPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if done, err := signInUnfinished(ctx, f.env.k8s, ichorControllerNamespace); err != nil || !done {
+	if done, err := signInUnfinished(ctx, f.env.k8s); err != nil || !done {
 		t.Fatalf("signInUnfinished with the entry deleted = %v, %v, want true", done, err)
 	}
 }

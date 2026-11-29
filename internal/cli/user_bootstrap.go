@@ -96,7 +96,7 @@ func bootstrapPassword(cmd *cobra.Command, fromStdin, generate bool) (string, er
 }
 
 // createUserWithPassword creates the IchorUser CR and then its credentials
-// entry with mustChange set. It refuses an existing user, so it can never reset
+// entry with mustChange set. It refuses an existing user that has a password, so it can never reset
 // somebody's password. The credentials Secret must exist (the chart makes it
 // with ichorUI.users.enabled; `ichor init --ui-url` makes it itself).
 func createUserWithPassword(ctx context.Context, k client.Client, spec userSpec, password string, now time.Time, progress io.Writer) error {
@@ -127,12 +127,15 @@ func createUserWithPassword(ctx context.Context, k client.Client, spec userSpec,
 		Spec: ichorv1alpha1.IchorUserSpec{DisplayName: spec.DisplayName, Email: spec.Email, Roles: spec.Roles},
 	}
 
+	// A user a failed run left without a credential entry is finished below, never reset.
 	if err := createRetrying(ctx, k, u, progress); err != nil {
-		if apierrors.IsAlreadyExists(err) {
+		switch {
+		case apierrors.IsAlreadyExists(err) && len(sec.Data[spec.Name]) == 0:
+		case apierrors.IsAlreadyExists(err):
 			return fmt.Errorf("user %q already exists; use `ichor user set-password` (as an admin) to change its password", spec.Name)
+		default:
+			return fmt.Errorf("creating the IchorUser: %w", err)
 		}
-
-		return fmt.Errorf("creating the IchorUser: %w", err)
 	}
 
 	if err := patchCredential(ctx, k, ns, spec.Name, cred); err != nil {

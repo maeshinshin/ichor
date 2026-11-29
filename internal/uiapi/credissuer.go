@@ -30,6 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
+	"golang.org/x/sync/singleflight"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
@@ -62,7 +63,8 @@ type TalosIdentity struct {
 
 // credentialCache holds what is reused between calls: the reader identity per cluster, and the public facts.
 type credentialCache struct {
-	mu      sync.Mutex
+	mu      sync.Mutex // guards the maps only, never held across a request
+	flight  singleflight.Group
 	readers map[types.NamespacedName]*TalosIdentity
 	publics map[types.NamespacedName]cachedPublic
 }
@@ -167,59 +169,122 @@ func (s *Server) issueAsCaller(
 	return s.issue(ctx, c, cluster, purpose, machine, ttl, talosRole)
 }
 
+// inflight runs fn once per key however many callers ask at the same time. fn runs under a context no
+// single caller can cancel (bounded by credentialWait), so it still fills the cache when the first
+// caller gives up; each caller waits on its own ctx.
+func (s *Server) inflight(ctx context.Context, key string, fn func(context.Context) (any, error)) (any, error) {
+	ch := s.creds.flight.DoChan(key, func() (any, error) {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), credentialWait+5*time.Second)
+		defer cancel()
+
+		return fn(c)
+	})
+
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-ch:
+		return r.Val, r.Err
+	}
+}
+
 // nodeReader is the identity for this backend's own reads of a cluster's nodes. The backend asks for it as
 // itself (the permission `issue` on talosclusters/node-reader) and reuses it until half its life is gone.
 func (s *Server) nodeReader(ctx context.Context, cluster *ichorv1alpha1.TalosCluster) (*TalosIdentity, error) {
 	key := client.ObjectKeyFromObject(cluster)
 
-	s.creds.mu.Lock()
-	defer s.creds.mu.Unlock()
+	fresh := func() *TalosIdentity {
+		s.creds.mu.Lock()
+		defer s.creds.mu.Unlock()
 
-	if id := s.creds.readers[key]; id != nil && time.Until(id.NotAfter) > credentials.DialLifetime/2 {
+		if id := s.creds.readers[key]; id != nil && time.Until(id.NotAfter) > credentials.DialLifetime/2 {
+			return id
+		}
+
+		return nil
+	}
+
+	if id := fresh(); id != nil {
 		return id, nil
 	}
 
-	id, err := s.issue(ctx, s.Client, cluster, ichorv1alpha1.CredentialPurposeNodeReader, "", 0, "")
+	v, err := s.inflight(ctx, "reader/"+key.String(), func(ctx context.Context) (any, error) {
+		if id := fresh(); id != nil {
+			return id, nil
+		}
+
+		id, err := s.issue(ctx, s.Client, cluster, ichorv1alpha1.CredentialPurposeNodeReader, "", 0, "")
+		if err != nil {
+			return nil, err
+		}
+
+		s.creds.mu.Lock()
+		defer s.creds.mu.Unlock()
+
+		if s.creds.readers == nil {
+			s.creds.readers = map[types.NamespacedName]*TalosIdentity{}
+		}
+
+		s.creds.readers[key] = id
+
+		return id, nil
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	if s.creds.readers == nil {
-		s.creds.readers = map[types.NamespacedName]*TalosIdentity{}
-	}
-
-	s.creds.readers[key] = id
-
-	return id, nil
+	return v.(*TalosIdentity), nil
 }
 
 // publicFacts is the cluster's public data (ID, CA certificates), asked for as the backend itself.
 func (s *Server) publicFacts(ctx context.Context, cluster *ichorv1alpha1.TalosCluster) (*ichorv1alpha1.TalosCredentialPublic, error) {
 	key := client.ObjectKeyFromObject(cluster)
 
-	s.creds.mu.Lock()
-	defer s.creds.mu.Unlock()
+	fresh := func() *ichorv1alpha1.TalosCredentialPublic {
+		s.creds.mu.Lock()
+		defer s.creds.mu.Unlock()
 
-	if p, ok := s.creds.publics[key]; ok && time.Now().Before(p.until) {
-		return p.facts, nil
+		if p, ok := s.creds.publics[key]; ok && time.Now().Before(p.until) {
+			return p.facts
+		}
+
+		return nil
 	}
 
-	answer, err := s.credentialAnswer(ctx, s.Client, newCredentialRequest(cluster, ichorv1alpha1.CredentialPurposePublic))
+	if f := fresh(); f != nil {
+		return f, nil
+	}
+
+	v, err := s.inflight(ctx, "public/"+key.String(), func(ctx context.Context) (any, error) {
+		if f := fresh(); f != nil {
+			return f, nil
+		}
+
+		answer, err := s.credentialAnswer(ctx, s.Client, newCredentialRequest(cluster, ichorv1alpha1.CredentialPurposePublic))
+		if err != nil {
+			return nil, err
+		}
+
+		if answer.Public == nil {
+			return nil, errors.New("the controller's answer carries no public facts")
+		}
+
+		s.creds.mu.Lock()
+		defer s.creds.mu.Unlock()
+
+		if s.creds.publics == nil {
+			s.creds.publics = map[types.NamespacedName]cachedPublic{}
+		}
+
+		s.creds.publics[key] = cachedPublic{facts: answer.Public, until: time.Now().Add(publicTTL)}
+
+		return answer.Public, nil
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	if answer.Public == nil {
-		return nil, errors.New("the controller's answer carries no public facts")
-	}
-
-	if s.creds.publics == nil {
-		s.creds.publics = map[types.NamespacedName]cachedPublic{}
-	}
-
-	s.creds.publics[key] = cachedPublic{facts: answer.Public, until: time.Now().Add(publicTTL)}
-
-	return answer.Public, nil
+	return v.(*ichorv1alpha1.TalosCredentialPublic), nil
 }
 
 var (

@@ -25,7 +25,7 @@ test('addresses and MACs are checked the way the CRD checks them', () => {
     assert.equal(isIp(bad), false, bad)
   }
   for (const ok of ['192.168.1.10/24', '10.0.0.2/32', 'fd00::10/64']) assert.equal(isCidr(ok), true, ok)
-  for (const bad of ['192.168.1.10', '192.168.1.10/33', 'fd00::1/129', '192.168.1.10/', '10.0.0.0/-1', '/24', '0.0.0.0/0']) {
+  for (const bad of ['192.168.1.10', '192.168.1.10/33', 'fd00::1/129', '192.168.1.10/', '10.0.0.0/-1', '/24', '0.0.0.0/0', '::ffff:10.0.0.1/120']) {
     assert.equal(isCidr(bad), false, bad)
   }
   assert.equal(isValidMac('aa:bb:cc:dd:ee:01'), true)

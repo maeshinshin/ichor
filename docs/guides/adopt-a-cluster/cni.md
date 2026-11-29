@@ -33,6 +33,7 @@ Adopt records the cluster endpoint as type `node`, never `vip`: it does not clai
 - Nodes are NotReady, so no pod runs. Adopt installs the Cilium pinned in your `ichor` binary as Ichor's own Helm release (`cilium` in `kube-system`, records in `ichor-system`) before Ichor, and waits up to 10 minutes for Ready nodes.
 - Preconditions, checked read-only before the plan asks for consent: Talos v1.14 or later, KubePrism on port 7445 on every node (Talos's default), a pod CIDR on every node.
 - Nothing is detected from an existing Cilium. `--tunnel vxlan|geneve` picks the tunnel (immutable). Kube-proxy is read from Talos: enabled gives `kubeProxyReplacement=false`, disabled `true`.
+- Kube-proxy `enabled` in Talos with no `kube-proxy` DaemonSet in `kube-system` is refused: nothing would route Services once Cilium is installed without replacement.
 - `--cilium-values FILE` merges your values over Ichor's defaults. Ichor-owned keys are refused; writing values needs `update` on `talosclusters/cilium-values` (`ichor-admin` has it).
 - There is no `ichor-cni` Job and no inline manifest to remove, so hand-over completes at once. If adopt stops half-way, run it again.
 

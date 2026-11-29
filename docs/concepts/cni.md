@@ -49,8 +49,11 @@ kube-proxy replacement).
 | Rule | Why |
 |---|---|
 | Writing values is `update` on `talosclusters/cilium-values`, `ichor-admin` only. The webhook checks it, so the UI, CLI and `kubectl` all obey | A chart value can describe a privileged host-path pod, and the Job that deploys it is nearly cluster-admin. An operator can still edit the rest, start a Cilium upgrade and see the layer read-only |
-| `ingressController`, `gatewayAPI`, `envoyConfig`, `bgpControlPlane` and `tls` `.secretsNamespace.name` are always `cilium-secrets`. Setting one, even to that value, is refused | A value naming `ichor-system` would render a Role letting Cilium's service accounts read Ichor's Secrets |
+| `ingressController.secretsNamespace.name`, `gatewayAPI.secretsNamespace.name`, `envoyConfig.secretsNamespace.name`, `bgpControlPlane.secretsNamespace.name` and `tls.secretsNamespace.name` are always `cilium-secrets`. Setting one, even to that value, is refused | A value naming `ichor-system` would render a Role letting Cilium's service accounts read Ichor's Secrets |
+| `tls.readSecretsOnlyFromSecretsNamespace` and `tls.secretsBackend` are always Ichor's | The agent may read Secrets only in `cilium-secrets`, not cluster-wide |
+| `ipam.mode`, `securityContext.capabilities.ciliumAgent`, `securityContext.capabilities.cleanCiliumState`, `cgroup.autoMount.enabled`, `cgroup.hostRoot`, `kubeProxyReplacement` and `tunnelProtocol` are always Ichor's | Talos fixes them, or `spec.cni.kubeProxy` and `spec.cni.tunnel` own them |
 | `k8sServiceHost` and `k8sServicePort` are Ichor-owned (`localhost`, `7445`, the KubePrism address) only when kube-proxy is replaced. Otherwise you may set both; switching to `replaced` is refused until you remove them | Only then does Ichor set them |
+| `k8sServiceHostRef` is refused only when kube-proxy is replaced | A ConfigMap reference would route around the KubePrism address |
 
 ## Upgrades and kube-proxy
 

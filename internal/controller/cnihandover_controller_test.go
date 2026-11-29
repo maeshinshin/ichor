@@ -681,6 +681,8 @@ var _ = Describe("CNIHandoverReconciler", func() {
 		reconcileHandoverOK(r, cluster)
 		Expect(cniJobCount(cluster)).To(Equal(1), "only the Job of the new values is left")
 
+		// A Job still running holds the next one back, so this one has to have ended.
+		failJobJustNow(cniJob(getCluster(cluster)), "Job has reached the specified backoff limit")
 		setValues(cluster, "")
 		reconcileHandoverOK(r, cluster)
 
@@ -714,7 +716,7 @@ var _ = Describe("CNIHandoverReconciler", func() {
 		helmRelease(1, "deployed", effectiveValues(cluster))
 		reconcileHandoverOK(r, cluster)
 		Expect(cniJobCount(cluster)).To(Equal(2))
-		Expect(cniJob(cluster).Name).NotTo(Equal(first.Name))
+		Expect(cniJob(getCluster(cluster)).Name).NotTo(Equal(first.Name))
 	})
 
 	It("a Node joining while the hand-over Job runs does not start a second Job", func() {
@@ -828,7 +830,9 @@ var _ = Describe("CNIHandoverReconciler", func() {
 			reconcileHandoverOK(r, cluster) // starts the next one
 		}
 
-		// Other values are another Job at once, and the count starts again for them.
+		// Other values are another Job at once (once the running one has ended), and the count starts again for them.
+		failJobJustNow(cniJob(cluster), "Job has reached the specified backoff limit")
+
 		edited := getCluster(cluster)
 		edited.Spec.CNI.Cilium = &ichorv1alpha1.TalosClusterCNICilium{
 			Values: &apiextensionsv1.JSON{Raw: []byte(`{"debug":{"enabled":true}}`)},

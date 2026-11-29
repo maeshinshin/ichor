@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.3.8 (2026-11-29)
+
+A patch release of fixes to v0.3.7. No CRD field is added or removed.
+
+### Fixes
+
+- `ichor bootstrap cni --kube-proxy enabled` refuses when no `kube-system/kube-proxy`
+  DaemonSet exists, instead of installing Cilium with replacement off and leaving Services
+  unrouted. `ichor adopt` refuses the same case on its install-Cilium path. The
+  `replaced` refusal offers deleting the DaemonSet only if kube-proxy is disabled in Talos.
+- The default-deny Cilium policy is applied after every allow policy, by `ichor init`, the
+  installer and the chart bundle, so a failed allow leaves no deny in place.
+- The controller may update and delete only the five Cilium network policies it writes,
+  not `ichor-default-deny` or the chart's allow policies.
+- The Cilium values check renders `k8sServiceHostRef`, so the chart's own refusal reaches
+  admission instead of failing every Helm Job. `k8sServiceHost: auto` is refused, since
+  Talos creates no cluster-info. In `replaced` mode `k8sServiceHostRef` is an owned key.
+  ADR 0099 and 0159 are amended.
+- UI: a blocked operation shows the Paused condition's message as its reason.
+- UI and `ichor init`: machine network settings refuse more than 4 addresses or DNS
+  servers, zoned addresses and IPv4-mapped IPv6, as the CRD does.
+- UI: the user-name check requires a leading letter and the hostname check limits each
+  label to 63 characters, as the CRDs do.
+- The controller starts only one Cilium Helm Job per cluster at a time, so a values edit
+  or a second node joining no longer starts a second Job that marks the running upgrade's
+  release record failed.
+- A slow or unanswered credential request no longer blocks the node, effective-config and
+  kubeconfig pages for other callers or clusters.
+
+### Docs
+
+- concepts/cni.md lists every Ichor-owned Cilium key with its kube-proxy mode, and the CRD
+  comment points to it. The network-policies page lists all five controller policies.
+
+### CI
+
+- goreleaser reuses its draft release when a run is repeated after a cancelled upload.
+
 ## v0.3.7 (2026-11-29)
 
 A patch release of fixes to v0.3.6. No CRD field is added or removed.

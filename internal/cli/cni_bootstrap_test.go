@@ -243,7 +243,7 @@ func TestCNIBootstrap_LiveKubeProxy(t *testing.T) {
 
 			err := runCNIBootstrap(context.Background(), r.deps)
 			if tc.refused {
-				if err == nil || !strings.Contains(err.Error(), "kube-system/kube-proxy") || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "KubeProxyConfig") || (tc.live && !strings.Contains(err.Error(), "disabled in Talos")) || len(r.calls) != 0 {
+				if err == nil || !strings.Contains(err.Error(), "kube-system/kube-proxy") || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "KubeProxyConfig") || !strings.Contains(err.Error(), "control planes") || (tc.live && !strings.Contains(err.Error(), "disabled in Talos")) || len(r.calls) != 0 {
 					t.Fatalf("err = %v, calls = %d; want a refusal naming the DaemonSet and the remedy, no install", err, len(r.calls))
 				}
 

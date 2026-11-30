@@ -268,7 +268,7 @@ func liveTunnel(cm map[string]string) string {
 // off, and enabled with replacement on, are refused.
 // kubeProxyTalosReenable is the first step of the "enabled" remedy: Talos must run kube-proxy again,
 // or adopt reads the cluster as Talos-disabled and refuses.
-const kubeProxyTalosReenable = "re-enable kube-proxy in the Talos machine config (a KubeProxyConfig document with `enabled: true`; before Talos v1.14, `cluster.proxy.disabled: false`)"
+const kubeProxyTalosReenable = "re-enable kube-proxy in the control planes' Talos machine config (a KubeProxyConfig document with `enabled: true`, which Talos accepts only on control planes; before Talos v1.14, `cluster.proxy.disabled: false`)"
 
 func detectKubeProxy(f *k8sFacts, talosEnabled, unmanaged, installCilium bool) (string, error) {
 	talosMode := string(cni.KubeProxyReplaced)

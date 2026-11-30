@@ -1,0 +1,92 @@
+/*
+Copyright 2026 maeshinshin.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"errors"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+)
+
+var _ = Describe("removal follows etcd membership, not spec.role", func() {
+	// removeWithReset gives every machine its finalizer, then sets m's role (m ends as role) and the reset
+	// annotation, deletes it and reconciles once. The webhook refuses a re-role; the envtest API has none.
+	removeWithReset := func(r *TalosMachineReconciler, all []*ichorv1alpha1.TalosMachine, m *ichorv1alpha1.TalosMachine, host, role string) {
+		GinkgoHelper()
+
+		newTestNode(host, true)
+		DeferCleanup(func() { _ = k8sClient.Delete(ctx, &corev1.Node{Name: host}) })
+
+		got := fetchMachine(m)
+		got.Annotations = map[string]string{resetOnDeleteAnnotation: resetOnDeleteValue}
+		controllerutil.AddFinalizer(got, machineRemovalFinalizer) // a worker gets it from the node action that asks for a reset
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+
+		reconcileEach(r, all)
+
+		got = fetchMachine(m)
+		got.Spec.Role = role
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, got)).To(Succeed())
+
+		_, _ = reconcileMachine(r, m)
+	}
+
+	It("removing a machine that is still an etcd member removes it from etcd before any reset, whatever its spec role", func() {
+		cps := newThreeControlPlanes()
+		setHostname(cps[0], "node-m1")
+		fake := &fakeTalosClient{etcdMembers: []EtcdMember{{ID: 7, Hostname: "node-m1"}}}
+		r := newTestReconciler(fake)
+
+		removeWithReset(r, cps, cps[0], "node-m1", roleWorker)
+
+		Expect(fake.etcdLeaveCalls+len(fake.etcdRemoveIDs)).To(Equal(1), "the member leaves etcd")
+		Expect(fake.resetCalls).To(Equal(1))
+	})
+
+	It("does not reset a machine while its etcd membership cannot be read", func() {
+		cps := newThreeControlPlanes()
+		setHostname(cps[0], "node-m2")
+		fake := &fakeTalosClient{etcdMembersErr: errors.New("etcd unreachable")}
+		r := newTestReconciler(fake)
+
+		removeWithReset(r, cps, cps[0], "node-m2", roleWorker)
+
+		Expect(fake.resetCalls).To(BeZero())
+		expectRemoval(fetchMachine(cps[0]), reasonEtcdMemberRemoveFail)
+	})
+
+	It("drains and resets a real worker that is not in etcd, with no etcd call", func() {
+		cps := newThreeControlPlanes()
+		w := newOpTestMachine(cps[0].Spec.ClusterRef.Name, roleWorker, "member-w")
+		setHostname(w, "node-w1")
+		fake := &fakeTalosClient{etcdMembers: []EtcdMember{{ID: 7, Hostname: "node-m3"}}}
+		r := newTestReconciler(fake)
+
+		removeWithReset(r, append(cps, w), w, "node-w1", roleWorker)
+
+		Expect(fake.etcdLeaveCalls).To(BeZero())
+		Expect(fake.etcdRemoveIDs).To(BeEmpty())
+		Expect(fake.resetCalls).To(Equal(1))
+	})
+})

@@ -66,8 +66,8 @@ pod_main() {
   uiapi) split_test ./internal/uiapi "$k" "$n" ;;
   rest) # the rest of `go list ./...` minus e2e and the packages the groups above or inst cover
     # shellcheck disable=SC2046
-    go test -count=1 -timeout 30m $(go list ./... | grep -v -e /e2e -e internal/controller -e internal/cli \
-      -e internal/uiapi -e dist/chart -e internal/installer -e test/harness/ui-demo | awk -v k="$k" -v n="$n" 'NR%n==k') ;;
+    go test -count=1 -timeout 30m $(go list ./... | grep -v -e '/test/e2e$' -e 'internal/controller$' -e 'internal/cli$' \
+      -e 'internal/uiapi$' -e 'dist/chart$' -e 'internal/installer$' -e 'test/harness/ui-demo$' | awk -v k="$k" -v n="$n" 'NR%n==k') ;;
   inst) # the packages that read dist/install.yaml or shell out to helm
     fetch "https://get.helm.sh/helm-$HELM-linux-amd64.tar.gz" 1 linux-amd64/helm
     make build-installer

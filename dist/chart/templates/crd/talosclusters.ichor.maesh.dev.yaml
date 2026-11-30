@@ -109,8 +109,9 @@ spec:
                           type: string
                           x-kubernetes-validations:
                           - message: 'the prefix ichor: is reserved for Ichor''s own
-                              groups'
-                            rule: '!self.startsWith(''ichor:'')'
+                              groups, so a prefix cannot start with it or be the start
+                              of it (ichor, ic, i)'
+                            rule: '!self.startsWith(''ichor:'') && !''ichor:''.startsWith(self)'
                         issuerURL:
                           description: issuerURL is the provider's issuer, an https
                             URL without query or fragment.
@@ -127,15 +128,17 @@ spec:
                         usernamePrefix:
                           default: 'oidc:'
                           description: |-
-                            usernamePrefix is put in front of every username. It cannot be empty or start with
-                            "ichor:", so an external user can never be mistaken for an Ichor user.
+                            usernamePrefix is put in front of every username. It cannot be empty, start with
+                            "ichor:" or be the start of it (such as "ichor" or "i", which a claim ":x" would turn
+                            into "ichor:x"), so an external user can never be mistaken for an Ichor user.
                           maxLength: 63
                           minLength: 1
                           type: string
                           x-kubernetes-validations:
                           - message: 'the prefix ichor: is reserved for Ichor''s own
-                              users'
-                            rule: '!self.startsWith(''ichor:'')'
+                              users, so a prefix cannot start with it or be the start
+                              of it (ichor, ic, i)'
+                            rule: '!self.startsWith(''ichor:'') && !''ichor:''.startsWith(self)'
                       required:
                       - audiences
                       - issuerURL

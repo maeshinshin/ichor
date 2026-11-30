@@ -516,12 +516,13 @@ type TalosClusterExternalIssuer struct {
 	// +optional
 	GroupsClaim string `json:"groupsClaim,omitempty"`
 
-	// usernamePrefix is put in front of every username. It cannot be empty or start with
-	// "ichor:", so an external user can never be mistaken for an Ichor user.
+	// usernamePrefix is put in front of every username. It cannot be empty, start with
+	// "ichor:" or be the start of it (such as "ichor" or "i", which a claim ":x" would turn
+	// into "ichor:x"), so an external user can never be mistaken for an Ichor user.
 	// +kubebuilder:default="oidc:"
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
-	// +kubebuilder:validation:XValidation:rule="!self.startsWith('ichor:')",message="the prefix ichor: is reserved for Ichor's own users"
+	// +kubebuilder:validation:XValidation:rule="!self.startsWith('ichor:') && !'ichor:'.startsWith(self)",message="the prefix ichor: is reserved for Ichor's own users, so a prefix cannot start with it or be the start of it (ichor, ic, i)"
 	// +optional
 	UsernamePrefix string `json:"usernamePrefix,omitempty"`
 
@@ -529,7 +530,7 @@ type TalosClusterExternalIssuer struct {
 	// +kubebuilder:default="oidc:"
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
-	// +kubebuilder:validation:XValidation:rule="!self.startsWith('ichor:')",message="the prefix ichor: is reserved for Ichor's own groups"
+	// +kubebuilder:validation:XValidation:rule="!self.startsWith('ichor:') && !'ichor:'.startsWith(self)",message="the prefix ichor: is reserved for Ichor's own groups, so a prefix cannot start with it or be the start of it (ichor, ic, i)"
 	// +optional
 	GroupsPrefix string `json:"groupsPrefix,omitempty"`
 

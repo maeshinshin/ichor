@@ -29,7 +29,7 @@ func TestMakeTestFilterKeepsEveryTestedPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range strings.Fields(string(out)) {
+	for p := range strings.FieldsSeq(string(out)) {
 		if filter.MatchString(p) && !strings.HasSuffix(p, notRunByTest[0]) {
 			t.Errorf("the make test filter %q drops %s, which has tests", m[1], p)
 		}

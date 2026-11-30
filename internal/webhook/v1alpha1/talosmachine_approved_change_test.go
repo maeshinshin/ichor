@@ -107,8 +107,9 @@ func TestApprovedMachineEditsThatNeedNoApprove(t *testing.T) {
 	demoted := old.DeepCopy()
 	demoted.Spec.Role = roleWorker
 
-	if _, err := v.ValidateUpdate(context.Background(), old, demoted); err != nil {
-		t.Fatalf("controlplane to worker is admitted without approve, got %v", err)
+	// An approved control plane is an etcd member: it cannot be re-roled in place (control_plane_leave_test.go).
+	if _, err := v.ValidateUpdate(context.Background(), old, demoted); err == nil {
+		t.Fatal("controlplane to worker must be refused")
 	}
 
 	old.Spec.Role = roleWorker

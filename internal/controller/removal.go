@@ -33,6 +33,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -382,12 +384,15 @@ func (r *TalosMachineReconciler) reconcileRemoval(ctx context.Context, m *ichorv
 	}
 
 	if !isControlPlane {
-		member, dead, stop, err := r.workerMembership(ctx, &cluster, m, nodeName, err, resumed)
+		member, dead, name, stop, err := r.workerMembership(ctx, &cluster, m, nodeName, resumed)
 		if stop || err != nil {
 			return err
 		}
 
 		isControlPlane, deadMember = member, dead
+		if member {
+			nodeName = name
+		}
 	}
 
 	// Such a removal only waits for its Node: the drain and the etcd step are done, and a node that is
@@ -454,32 +459,29 @@ func (r *TalosMachineReconciler) reconcileRemoval(ctx context.Context, m *ichorv
 
 // workerMembership is the step for a machine whose spec role is not controlplane: it can still be an etcd member
 // (re-roled or moved while joined), and then it is counted, checked and removed from etcd like a control
-// plane. It is never reset while that cannot be told, so an error here is a deferral to return as it is.
+// plane, under the member's own name (name). Whether it is one is read from the live member list against every
+// identity known for the machine, so a dead worker whose Node is gone (nodeName empty) is not held up: it is
+// only held when the list cannot be read at all, which is returned as a deferral.
 func (r *TalosMachineReconciler) workerMembership(
-	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, nodeName string, nameErr error, resumed bool,
-) (member, dead, stop bool, err error) {
+	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, nodeName string, resumed bool,
+) (member, dead bool, name string, stop bool, err error) {
 	if resumed {
-		return false, false, false, nil // the member step was passed by an earlier round
+		return false, false, "", false, nil // the member step was passed by an earlier round
 	}
 
-	if nameErr != nil {
-		return false, false, true, r.removalDeferred(ctx, m, reasonNodeNameUnresolved,
-			fmt.Sprintf("cannot tell which Kubernetes node %q is, so whether it is an etcd member: %v", m.Name, nameErr))
-	}
-
-	member, err = r.liveEtcdMember(ctx, cluster, m, nodeName)
+	name, member, err = r.liveEtcdMember(ctx, cluster, m, nodeName)
 	if err != nil {
-		return false, false, true, r.removalDeferred(ctx, m, reasonEtcdMemberRemoveFail,
+		return false, false, "", true, r.removalDeferred(ctx, m, reasonEtcdMemberRemoveFail,
 			fmt.Sprintf("cannot tell whether %q is still an etcd member, so it is not reset: %v", m.Name, err))
 	}
 
 	if !member {
-		return false, false, false, nil
+		return false, false, "", false, nil
 	}
 
 	dead, stop, err = r.removalCounts(ctx, cluster, m, 1, false)
 
-	return true, dead, stop, err
+	return true, dead, name, stop, err
 }
 
 // removalCounts counts the approved control planes (plus extra, for a member that is no longer counted as one:
@@ -900,31 +902,66 @@ func (r *TalosMachineReconciler) etcdSurvivors(
 	return siblings, nil
 }
 
-// liveEtcdMember reports whether nodeName is in the cluster's live etcd member list, read from m itself
-// when it answers and from a surviving control plane otherwise. An error means the list could not be read.
+// liveEtcdMember reports whether m is in the cluster's live etcd member list, and the hostname that member has.
+// m is matched by every identity known for it: nodeName, spec.hostname, status.nodeName, and its addresses
+// against the members' peer URLs. The list is read from m itself when it answers and from a surviving control
+// plane otherwise; an error means it could not be read.
 func (r *TalosMachineReconciler) liveEtcdMember(
 	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, nodeName string,
-) (bool, error) {
+) (string, bool, error) {
 	if r.TalosClient == nil {
-		return false, fmt.Errorf("no Talos API connectivity is configured for this controller")
+		return "", false, fmt.Errorf("no Talos API connectivity is configured for this controller")
 	}
 
 	bundle, err := loadBundle(ctx, r.Client, r.ControllerNamespace, cluster)
 	if err != nil {
-		return false, fmt.Errorf("loading secrets bundle: %w", err)
+		return "", false, fmt.Errorf("loading secrets bundle: %w", err)
 	}
 
-	if members, ok := r.selfEtcdMembers(ctx, cluster, m, bundle); ok {
-		return etcdMemberPresent(members, nodeName), nil
+	members, ok := r.selfEtcdMembers(ctx, cluster, m, bundle)
+	if !ok {
+		var done func()
+
+		_, members, _, done, err = r.etcdViaSurvivor(ctx, cluster, m, bundle)
+		if err != nil {
+			return "", false, err
+		}
+		defer done()
 	}
 
-	_, members, _, done, err := r.etcdViaSurvivor(ctx, cluster, m, bundle)
-	if err != nil {
-		return false, err
-	}
-	defer done()
+	name, found := matchEtcdMember(members, m, nodeName)
 
-	return etcdMemberPresent(members, nodeName), nil
+	return name, found, nil
+}
+
+// matchEtcdMember finds m's member by hostname (nodeName, spec.hostname, status.nodeName) or by an address of m
+// (spec and status endpoints) in the members' peer URLs, and returns the member's hostname.
+func matchEtcdMember(members []EtcdMember, m *ichorv1alpha1.TalosMachine, nodeName string) (string, bool) {
+	names := []string{nodeName, m.Spec.Hostname, m.Status.NodeName}
+	hosts := []string{}
+
+	for _, e := range []string{m.Spec.Endpoint, m.DialEndpoint()} {
+		h, _, err := net.SplitHostPort(e)
+		if err != nil {
+			h = e
+		}
+
+		if h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+
+	for _, e := range members {
+		if (e.Hostname != "" && slices.Contains(names, e.Hostname)) || slices.ContainsFunc(e.PeerURLs, func(u string) bool {
+			pu, err := url.Parse(u)
+
+			return err == nil && slices.Contains(hosts, pu.Hostname())
+		}) {
+			return e.Hostname, true
+		}
+	}
+
+	return "", false
 }
 
 // selfEtcdMembers lists etcd members through m's own client, once it is confirmed to be m.

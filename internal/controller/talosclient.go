@@ -213,6 +213,7 @@ type TalosClient interface {
 type EtcdMember struct {
 	ID       uint64
 	Hostname string
+	PeerURLs []string
 }
 
 // EtcdStatus is the part of a member's status a node action decides on.

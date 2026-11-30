@@ -164,6 +164,19 @@ func (r *ReleaseCheck) kubernetesRepository() string {
 	return cmp.Or(r.KubernetesRepository, releasecheck.DefaultKubernetesRepository)
 }
 
+// Restore writes the egress policy again if it was deleted, which the 6-hour loop would not notice. It does
+// nothing while the check is off; allowRegistry holds the base-policy gate.
+func (r *ReleaseCheck) Restore(ctx context.Context) error {
+	eff, err := r.Settings.Effective(ctx)
+	if err != nil || !eff.UpdateCheck.V {
+		return nil //nolint:nilerr // an unreadable switch leaves the policy as it is; the check's own pass decides
+	}
+
+	_, err = r.allowRegistry(ctx)
+
+	return err
+}
+
 // allowRegistry writes the egress rule to the hosts of the three repositories, but only while Ichor's
 // own controller policy is installed: a lone egress rule would cut every other flow of the controller. Without that
 // policy there is no default deny to open, so the rule is removed.
@@ -334,7 +347,8 @@ const strandedPoliciesInterval = 30 * time.Second
 // StrandedPolicies deletes the controller-made egress policies while the chart's own controller policy is
 // absent (networkPolicy.cilium.enabled turned off). Each of them selects the controller pods, so alone it
 // is an egress default-deny that cuts the pods off from the apiserver. The writers drop theirs on their
-// own pass, but those run every 6 hours or only on an event; this does it within the interval.
+// own pass, but those run every 6 hours or only on an event; this does it within the interval, and writes the
+// release check's back too.
 type StrandedPolicies struct {
 	Client    client.Client
 	Namespace string
@@ -342,6 +356,8 @@ type StrandedPolicies struct {
 	Names []string
 	// Interval is the time between two passes; zero means strandedPoliciesInterval.
 	Interval time.Duration
+	// Restore writes back a policy only its writer's slow loop would, while the base policy is present.
+	Restore func(ctx context.Context) error
 }
 
 // NeedLeaderElection makes the sweep run on the leader only, as the writers do.
@@ -350,8 +366,16 @@ func (s *StrandedPolicies) NeedLeaderElection() bool { return true }
 // Sync removes the policies when Ichor's base controller policy is not installed.
 func (s *StrandedPolicies) Sync(ctx context.Context) error {
 	app, err := controllerPolicyApp(ctx, s.Client, s.Namespace, "")
-	if err != nil || app != "" {
+	if err != nil {
 		return err
+	}
+
+	if app != "" {
+		if s.Restore == nil {
+			return nil
+		}
+
+		return s.Restore(ctx)
 	}
 
 	var errs []error

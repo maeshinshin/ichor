@@ -71,7 +71,7 @@ const ghcrBlobHost = "pkg-containers.githubusercontent.com"
 
 // installerRegistryRequeue is how often the policy is checked again: Ichor's controller policy may be
 // applied after this reconcile ran.
-const installerRegistryRequeue = 5 * time.Minute
+const installerRegistryRequeue = 30 * time.Second
 
 // Seed creates the singleton once when it does not exist: spec.version is
 // this controller's version and spec.deployment.manager is --deployed-by. It is the one place

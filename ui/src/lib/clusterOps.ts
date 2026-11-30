@@ -64,6 +64,22 @@ export function versionProblem(current: string, target: string): 'required' | 'i
   return d === 0 ? 'same' : d < 0 ? 'older' : null
 }
 
+// upgradeTargetProblem is versionProblem for a Talos or Kubernetes upgrade. A Talos target equal to the
+// running version is not a problem: a schematic-only change is a Talos upgrade (ADR 0023), and the server's
+// plan says whether there is anything to do.
+export function upgradeTargetProblem(kind: string, current: string, target: string) {
+  const p = versionProblem(current, target)
+  return kind === 'talos' && p === 'same' ? null : p
+}
+
+// nothingToUpgrade is a Talos plan that changes neither the version nor the schematic.
+export function nothingToUpgrade(
+  kind: string,
+  plan: { target: string; current: string; specChanges: boolean; targetSchematic: string },
+): boolean {
+  return kind === 'talos' && plan.target === plan.current && !plan.specChanges && plan.targetSchematic === ''
+}
+
 // rebootPendingCount is how many nodes wait for a reboot to take a config change:
 // status.rebootPaths is set, or Ready says RebootRequired (an older backend sends only that).
 // An API server restart is not a reboot; apiRestartPendingCount counts it.

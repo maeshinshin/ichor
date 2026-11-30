@@ -670,6 +670,7 @@ export const en = {
 
   'ops.plan.talos': 'Upgrade Talos from {from} to {to}.',
   'ops.plan.talosSchematic': 'Upgrade Talos {version} to a new schematic: schematic {from} → {to}.',
+  'ops.plan.nothingToDo': 'Nothing to do: the target is the running version and the schematic is unchanged.',
   'ops.plan.kubernetes': 'Upgrade Kubernetes from {from} to {to}.',
   'ops.plan.ichor': 'Upgrade Ichor itself from {from} to {to}.',
   'ops.plan.cni': 'Switch kube-proxy from {from} to {to}.',

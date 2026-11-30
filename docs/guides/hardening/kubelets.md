@@ -39,8 +39,10 @@ Until a request is signed the kubelet keeps its old certificate, so switching
 on cannot take a node down. Renewals are approved the same way; after a
 Kubernetes CA rotation the kubelet asks again.
 
-`kubectl get csr` shows the approver `IchorKubeletServing`. The cluster
-condition `KubeletServingCertificates` is True when every machine has a
+The approver is the reason of the CSR's `Approved` condition, `IchorKubeletServing`;
+`kubectl get csr` does not print it. Read it with
+`kubectl get csr NAME -o jsonpath='{.status.conditions[?(@.type=="Approved")].reason}'`.
+The cluster condition `KubeletServingCertificates` is True when every machine has a
 certificate, and otherwise names the waiting ones; each machine's
 `status.kubeletServingCertificate` has the request and expiry.
 

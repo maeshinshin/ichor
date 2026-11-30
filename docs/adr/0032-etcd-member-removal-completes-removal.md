@@ -1,6 +1,6 @@
 # 0032. Etcd member removal completes the removal sequence; Reset stays a separate unit
 
-Status: Accepted · Date: 2026-10-26 · Design section: Nodes (removal)
+Status: Accepted, amended · Date: 2026-10-26 · Design section: Nodes (removal)
 Decided: Complete a TalosMachine deletion by removing its etcd member -- self-leave first, a survivor removing it by ID as fallback -- clearing the finalizer only after that succeeds, and warning that the node keeps the cluster's credentials until it is reset
 
 ## Context
@@ -181,11 +181,6 @@ cluster" — deliberately not naming a specific target number, since the enum
 only allows 1, 3 or 5 and the arithmetically "obvious" next value
 (`current - 1`) is frequently not one of them.
 
-The list was later cut to the counts a removal can actually reach from the
-current number (each step down must pass the quorum check, ADR 0010), so from
-3 control planes the message names no count and says shrinking to 1 is not
-supported; from 5 it names 3.
-
 ### The four failure modes
 
 Architecture.md's "Nodes" section names four ways to get this fatally
@@ -193,6 +188,13 @@ wrong. Two are Reset's alone (partition naming; fire-and-forget double-reset)
 and still cannot be stepped into, because no code in this package calls
 Reset at all. The other two are exercised directly: Ichor's refusals happen
 before any Talos call, and not-found counts as success for idempotency.
+
+## Amendments
+
+2026-12-01: The list was later cut to the counts a removal can actually reach from the
+current number (each step down must pass the quorum check, ADR 0010), so from
+3 control planes the message names no count and says shrinking to 1 is not
+supported; from 5 it names 3.
 
 ## Consequences
 

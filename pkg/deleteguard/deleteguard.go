@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -106,13 +107,49 @@ func CheckControlPlaneQuorum(currentControlPlanes int) error {
 // 3->4->3, never 3->2").
 func CheckControlPlaneCount(currentControlPlanes int, desiredCount int) error {
 	after := currentControlPlanes - 1
-	if after < desiredCount {
-		return fmt.Errorf("delete refused: control planes %d -> %d, below the declared count of %d; "+
-			"either approve a replacement control plane first (then remove this one), "+
-			"or lower spec.controlPlane.count first (to 1, 3 or 5) if you mean to shrink the cluster",
-			currentControlPlanes, after, desiredCount)
+	if after >= desiredCount {
+		return nil
 	}
-	return nil
+
+	shrink := "; shrinking to 1 control plane from " + strconv.Itoa(currentControlPlanes) +
+		" is not supported (ADR 0010)"
+	if targets := shrinkTargets(currentControlPlanes); len(targets) > 0 {
+		shrink = ", or lower spec.controlPlane.count first (to " + joinOr(targets) + ") if you mean to shrink the cluster"
+	}
+
+	return fmt.Errorf("delete refused: control planes %d -> %d, below the declared count of %d; "+
+		"either approve a replacement control plane first (then remove this one)%s",
+		currentControlPlanes, after, desiredCount, shrink)
+}
+
+// shrinkTargets are the counts of 1, 3 and 5 below current that removals can reach: each step n -> n-1
+// down from current has to pass CheckControlPlaneQuorum, the same rule that refuses the removal itself.
+func shrinkTargets(current int) []int {
+	var targets []int
+
+	for n := current; n > 1 && CheckControlPlaneQuorum(n) == nil; n-- {
+		if t := n - 1; t == 1 || t == 3 || t == 5 {
+			targets = append(targets, t)
+		}
+	}
+
+	slices.Reverse(targets)
+
+	return targets
+}
+
+// joinOr is "1", "1 or 3" or "1, 3 or 5".
+func joinOr(ns []int) string {
+	s := make([]string, len(ns))
+	for i, n := range ns {
+		s[i] = strconv.Itoa(n)
+	}
+
+	if len(s) == 1 {
+		return s[0]
+	}
+
+	return strings.Join(s[:len(s)-1], ", ") + " or " + s[len(s)-1]
 }
 
 // CountApprovedControlPlanes lists approved control-plane TalosMachines in

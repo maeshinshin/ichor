@@ -169,7 +169,7 @@ test: manifests generate fmt vet setup-envtest build-installer ## Run tests.
 	# -timeout: internal/controller alone takes about 470s on a GitHub runner and 530s on a
 	# 4-core workstation, close to Go's default 10m. The ceiling sits well above both; see
 	# the timing note in internal/controller/suite_test.go.
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -timeout 30m $$(go list ./... | grep -v /e2e) -coverprofile cover.out
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -timeout 30m $$(go list ./... | grep -v '/test/e2e$$') -coverprofile cover.out
 
 .PHONY: remote-gate
 remote-gate: ## Run the full gate (go test, lint, ui-ci) for HEAD as parallel Jobs in the cluster and namespace GATE_CONTEXT and GATE_NAMESPACE name; logs in remote-gate-out/.

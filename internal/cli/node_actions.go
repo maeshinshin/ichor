@@ -229,7 +229,11 @@ func runNodeAction(ctx context.Context, c *apiClients, in io.Reader, out, errw i
 
 		nodeRemoveNext(errw, s.Reboot, s.WipeMode)
 
-		return nil
+		if !s.Follow {
+			return nil
+		}
+
+		return followRemoval(ctx, c, objectRef(apiOpts.Namespace, machine), errw)
 	}
 
 	resp, err := c.Operation.CreateOperation(ctx, connect.NewRequest(&pb.CreateOperationRequest{
@@ -386,4 +390,58 @@ func init() {
 	deleteNodeCmd.Flags().StringVar(&nodeActionOpts.WipeMode, "wipe-mode", wipeModeSystemPartitions,
 		"what to wipe: system-partitions (STATE and EPHEMERAL), system-disk (the whole system disk) all (the whole system disk, as system-disk; user disks are not wiped) or system-disk-and-user-disks (the whole system disk and every user disk)")
 	deleteNodeCmd.Flags().StringVar(&nodeActionOpts.Confirm, "confirm", "", "the node name (the TalosMachine name, not the hostname), to go on without being asked to type it")
+}
+
+// removalRefusedReason is the one Removal reason the controller does not retry: the quorum or declared-count
+// refusal stays until someone changes the cluster. Every other reason is a wait the controller retries
+// (DrainFailed, StorageEvacuationPending, StorageEvacuationFailed, NodeNameUnresolved, EtcdMemberRemovalFailed,
+// ResetFailed) or progress (RemovalApproved, ResetRequested, DeadMemberRemoval).
+const (
+	removalConditionType = "Removal"
+	removalRefusedReason = "RemovalRefused"
+)
+
+// followRemoval polls the machine until it is gone, printing its Removal condition each time the reason or
+// message changes. It fails on a refusal the controller does not retry; like the other follows it ends
+// only with ctx, and retries an unreachable API for followRetryWindow.
+func followRemoval(ctx context.Context, c *apiClients, ref *pb.ObjectRef, errw io.Writer) error {
+	var last string
+
+	for {
+		var resp *connect.Response[pb.GetMachineResponse]
+
+		err := retryTransient(ctx, c, errw, func() (err error) {
+			resp, err = c.Machine.GetMachine(ctx, connect.NewRequest(&pb.GetMachineRequest{Machine: ref}))
+
+			return err
+		})
+		if connect.CodeOf(err) == connect.CodeNotFound {
+			_, _ = fmt.Fprintf(errw, "node %s removed\n", ref.GetName())
+
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+
+		for _, cond := range resp.Msg.GetMachine().GetConditions() {
+			if cond.GetType() != removalConditionType {
+				continue
+			}
+
+			if line := cond.GetReason() + ": " + cond.GetMessage(); line != last {
+				last = line
+				_, _ = fmt.Fprintf(errw, "removing %s: %s\n", ref.GetName(), line)
+			}
+
+			if cond.GetReason() == removalRefusedReason {
+				return fmt.Errorf("removal of %s refused: %s", ref.GetName(), cond.GetMessage())
+			}
+		}
+
+		if err := sleepCtx(ctx, opWatchInterval); err != nil {
+			return err
+		}
+	}
 }

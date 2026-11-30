@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.8 (2026-11-30)
+## v0.3.8 (2026-12-01)
 
 A patch release of fixes to v0.3.7. No CRD field is added or removed.
 
@@ -44,15 +44,26 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
 - The controller writes its release-check egress policy back within 30 seconds of a
   deletion. The installer-image policy is rechecked every 30 seconds.
 - The installer Role no longer grants `patch` on Deployments.
+- An approved control plane can no longer leave its cluster through an update. A role
+  change or a cluster change is refused; remove the machine and add it again instead. An
+  un-approve is admitted only when quorum allows it.
+- Removing a machine that is still an etcd member takes it out of etcd before any reset,
+  whatever its `spec.role`. A removal that cannot read the member list waits instead of
+  resetting.
+- A `TalosConfigPatch` `machine.etcFiles` entry may leave out `mode` or `contents`, as
+  Talos allows. An omitted mode becomes 0644.
 
 ### Docs
 
 - concepts/cni.md lists every Ichor-owned Cilium key with its kube-proxy mode, and the CRD
   comment points to it. The network-policies page lists all five controller policies.
+- The CSR approver, the Talos `os:admin` identity, and `KubeProxyConfig` going on control
+  planes only are documented.
 
 ### CI
 
 - goreleaser reuses its draft release when a run is repeated after a cancelled upload.
+- The test gate runs the e2e label guard it was skipping.
 
 ## v0.3.7 (2026-11-29)
 

@@ -358,3 +358,7 @@ Each write removed above was already made through `cl(ctx)`, so as the signed-in
 ## Amendment 2026-11-25: the Job image comes from the IchorInstallation only
 
 Item 6 said the chart's `admission.jobImageRepository` rule applied only to an install without an IchorInstallation. It applied always, because the controller seeds an IchorInstallation on a chart install as well, so a mirror set only on `spec.installerRepository` had every Cilium Helm Job denied. The `ichor-controller-job-image` binding now has `parameterNotFoundAction: Deny` (`config/admission` and the chart), which makes the repository rule redundant, and the rule is removed from the chart. `admission.jobImageRepository` stays in `values.yaml`, accepted and unused, so no values file stops installing.
+
+## Amendment 2026-11-30: a move or a promotion is a new approval
+
+On an already approved machine, changing `spec.clusterRef.name`, or making `spec.role` `controlplane` from another role, now needs `approve` on `talosmachines/approval` (ADR 0054 keeps both operations legal); before, an editor could do either without the right.

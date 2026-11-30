@@ -208,16 +208,29 @@ func (v *TalosMachineCustomValidator) can(ctx context.Context, verb, sub string,
 	return nil
 }
 
-// checkApprover requires approve on talosmachines/approval for the transition into approved (at
+// checkApprover requires approve on talosmachines/approval for the transition into approved, and for a move or a promotion to control plane of an approved machine (at
 // creation too): the controller then pushes the cluster's rendered configuration, with its CA keys,
 // to the machine, on the requester's behalf.
 func (v *TalosMachineCustomValidator) checkApprover(ctx context.Context, oldObj, newObj *ichorv1alpha1.TalosMachine) error {
-	if !newObj.Spec.IsApproved() || (oldObj != nil && oldObj.Spec.IsApproved()) {
+	if !newObj.Spec.IsApproved() {
 		return nil
 	}
 
+	reason := "approving a node hands it the cluster's configuration"
+
+	if oldObj != nil && oldObj.Spec.IsApproved() {
+		switch {
+		case !sameCluster(oldObj, newObj):
+			reason = "moving an approved node to another cluster is a new approval: it hands the node that cluster's configuration"
+		case newObj.Spec.Role == roleControlPlane && oldObj.Spec.Role != roleControlPlane:
+			reason = "promoting an approved node to control plane is a new approval: it hands the node the control-plane secrets"
+		default:
+			return nil
+		}
+	}
+
 	if err := v.can(ctx, ichorv1alpha1.MachineApproveVerb, ichorv1alpha1.MachineApprovalSubresource, newObj); err != nil {
-		return fmt.Errorf("approving a node hands it the cluster's configuration: %w", err)
+		return fmt.Errorf("%s: %w", reason, err)
 	}
 
 	return nil

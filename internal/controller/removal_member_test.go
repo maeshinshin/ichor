@@ -89,4 +89,24 @@ var _ = Describe("removal follows etcd membership, not spec.role", func() {
 		Expect(fake.etcdRemoveIDs).To(BeEmpty())
 		Expect(fake.resetCalls).To(Equal(1))
 	})
+
+	It("removes a dead worker whose Node is gone without waiting on its etcd name", func() {
+		cps := newThreeControlPlanes()
+		// No spec.hostname, no recorded node name, no Node, and the worker cannot be dialed at all.
+		w := newOpTestMachine(cps[0].Spec.ClusterRef.Name, roleWorker, "member-dead")
+		survivor := &fakeTalosClient{etcdMembers: []EtcdMember{{ID: 7, Hostname: "node-other", PeerURLs: []string{"https://10.9.9.9:2380"}}}}
+		r := newTestReconciler(survivor)
+		r.TalosClient = perMachineClientFactory(map[string]*fakeTalosClient{cps[1].Name: survivor, cps[2].Name: survivor})
+
+		got := fetchMachine(w)
+		got.Annotations = map[string]string{resetOnDeleteAnnotation: resetOnDeleteValue}
+		controllerutil.AddFinalizer(got, machineRemovalFinalizer)
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, got)).To(Succeed())
+
+		_, _ = reconcileMachine(r, w)
+
+		Expect(machineGone(w)).To(BeTrue(), "a dead worker is removed, not held for a name it cannot give")
+		Expect(survivor.etcdRemoveIDs).To(BeEmpty())
+	})
 })

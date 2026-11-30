@@ -285,7 +285,7 @@ func (t *machineryTalosClient) EtcdMemberList(ctx context.Context) ([]EtcdMember
 
 	for _, msg := range resp.GetMessages() {
 		for _, m := range msg.GetMembers() {
-			members = append(members, EtcdMember{ID: m.GetId(), Hostname: m.GetHostname()})
+			members = append(members, EtcdMember{ID: m.GetId(), Hostname: m.GetHostname(), PeerURLs: m.GetPeerUrls()})
 		}
 	}
 

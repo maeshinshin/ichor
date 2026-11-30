@@ -149,6 +149,21 @@ func (s *Server) nameMachines(ctx context.Context, out *pb.Operation, op *ichorv
 	return names
 }
 
+// upgradeTarget is the version a Talos or Kubernetes upgrade heads to: the one stamped in status.toVersion,
+// else, while the operation is active, the cluster's live spec. A finished or paused operation without a
+// stamp started before it existed, and the spec may belong to a later upgrade, so it has no target.
+func upgradeTarget(op *ichorv1alpha1.TalosOperation, live string) string {
+	if op.Status.ToVersion != "" {
+		return op.Status.ToVersion
+	}
+
+	if op.Status.Phase == ichorv1alpha1.TalosOperationPhaseCompleted || op.Status.Phase == ichorv1alpha1.TalosOperationPhasePaused {
+		return ""
+	}
+
+	return live
+}
+
 // fromTo is " from → to" when the starting version was recorded, else " to target".
 func fromTo(from, target string) string {
 	if from != "" && from != target {
@@ -197,9 +212,11 @@ func describeOperationNamed(out *pb.Operation, op *ichorv1alpha1.TalosOperation,
 		out.Summary = "Upgrade Talos"
 
 		if cluster != nil {
-			out.Summary += fromTo(op.Annotations[ichorv1alpha1.OperationFromVersionAnnotation], cluster.Spec.TalosVersion)
+			if to := upgradeTarget(op, cluster.Spec.TalosVersion); to != "" {
+				out.Summary += fromTo(op.Annotations[ichorv1alpha1.OperationFromVersionAnnotation], to)
 
-			add("Target Talos version", cluster.Spec.TalosVersion)
+				add("Target Talos version", to)
+			}
 
 			if cluster.Spec.Schematic != nil {
 				out.Summary += " (schematic " + shortID(cluster.Spec.Schematic.ID) + ")"
@@ -211,9 +228,11 @@ func describeOperationNamed(out *pb.Operation, op *ichorv1alpha1.TalosOperation,
 		out.Summary = "Upgrade Kubernetes"
 
 		if cluster != nil {
-			out.Summary += fromTo(op.Annotations[ichorv1alpha1.OperationFromVersionAnnotation], cluster.Spec.KubernetesVersion)
+			if to := upgradeTarget(op, cluster.Spec.KubernetesVersion); to != "" {
+				out.Summary += fromTo(op.Annotations[ichorv1alpha1.OperationFromVersionAnnotation], to)
 
-			add("Target Kubernetes version", cluster.Spec.KubernetesVersion)
+				add("Target Kubernetes version", to)
+			}
 		}
 	case ichorv1alpha1.TalosOperationKindIchor:
 		out.Summary = "Upgrade Ichor"

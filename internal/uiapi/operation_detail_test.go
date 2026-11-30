@@ -19,6 +19,7 @@ package uiapi
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,6 +189,42 @@ func TestIchorSummaryKeepsTheFromVersionAfterTheUpgrade(t *testing.T) {
 
 	if out.GetSummary() != ichorSummary23 {
 		t.Fatalf("summary = %q", out.GetSummary())
+	}
+}
+
+func TestFinishedUpgradeShowsItsOwnTarget(t *testing.T) {
+	cluster := &ichorv1alpha1.TalosCluster{Spec: ichorv1alpha1.TalosClusterSpec{TalosVersion: "v1.14.2", KubernetesVersion: flannelTargetK8s}}
+	op := func(kind, phase, to string) *ichorv1alpha1.TalosOperation {
+		return &ichorv1alpha1.TalosOperation{
+			Annotations: map[string]string{ichorv1alpha1.OperationFromVersionAnnotation: "v1.14.0"},
+			Spec:        ichorv1alpha1.TalosOperationSpec{Kind: kind},
+			Status:      ichorv1alpha1.TalosOperationStatus{Phase: phase, ToVersion: to},
+		}
+	}
+
+	tests := []struct{ name, kind, phase, to, want string }{
+		{"unstamped completed talos shows no target", ichorv1alpha1.TalosOperationKindTalos, ichorv1alpha1.TalosOperationPhaseCompleted, "", "Upgrade Talos"},
+		{"unstamped paused kubernetes shows no target", ichorv1alpha1.TalosOperationKindKubernetes, ichorv1alpha1.TalosOperationPhasePaused, "", "Upgrade Kubernetes"},
+		{"stamped talos shows its own", ichorv1alpha1.TalosOperationKindTalos, ichorv1alpha1.TalosOperationPhaseCompleted, "v1.14.1", "Upgrade Talos v1.14.0 → v1.14.1"},
+		{"stamped kubernetes shows its own", ichorv1alpha1.TalosOperationKindKubernetes, ichorv1alpha1.TalosOperationPhaseCompleted, "v1.36.4", "Upgrade Kubernetes v1.14.0 → v1.36.4"},
+		{"unstamped running talos uses the live spec", ichorv1alpha1.TalosOperationKindTalos, ichorv1alpha1.TalosOperationPhaseInProgress, "", "Upgrade Talos v1.14.0 → v1.14.2"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out := &pb.Operation{}
+			describeOperation(out, op(tc.kind, tc.phase, tc.to), cluster, nil)
+
+			if out.GetSummary() != tc.want {
+				t.Fatalf("summary = %q, want %q", out.GetSummary(), tc.want)
+			}
+
+			for _, d := range out.GetDetails() {
+				if strings.HasPrefix(d.GetKey(), "Target ") && tc.to == "" && tc.phase != ichorv1alpha1.TalosOperationPhaseInProgress {
+					t.Fatalf("detail %q shown without a stamp", d.GetKey())
+				}
+			}
+		})
 	}
 }
 

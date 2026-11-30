@@ -644,8 +644,9 @@ type TalosOperationStatus struct {
 	// +optional
 	FromVersion string `json:"fromVersion,omitempty"`
 
-	// toVersion is the Ichor version an ichor operation upgrades to: the controller copies
-	// IchorInstallation.spec.version here once, when the upgrade starts, and never rewrites it.
+	// toVersion is the version an upgrade operation heads to: the controller copies it here once, when
+	// the operation starts, and never rewrites it. It is IchorInstallation.spec.version for an ichor
+	// operation, spec.talosVersion for a talos one and spec.kubernetesVersion for a kubernetes one.
 	// It is empty on other kinds and on operations that started before it existed.
 	// +optional
 	ToVersion string `json:"toVersion,omitempty"`

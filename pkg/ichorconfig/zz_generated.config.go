@@ -311,10 +311,10 @@ type MachineKernel struct {
 
 // MachineEtcFilesEntry Files written under /etc, by file name.
 type MachineEtcFilesEntry struct {
-	// +required
-	Mode uint32 `json:"mode" ichor:"EtcFileConfig:mode"`
-	// +required
-	Contents string `json:"contents" ichor:"EtcFileConfig:contents"`
+	// +optional
+	Mode uint32 `json:"mode,omitempty" ichor:"EtcFileConfig:mode"`
+	// +optional
+	Contents string `json:"contents,omitempty" ichor:"EtcFileConfig:contents"`
 }
 
 // MachineTrustedRootsEntry Extra trusted CA certificate sets, by name.

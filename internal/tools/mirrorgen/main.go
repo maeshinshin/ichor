@@ -251,6 +251,8 @@ var sparseFields = map[string]bool{
 	"Vlan.VlanRoutes":                            true, // no routes is valid
 	"ClusterNetworkConfig.DNSDomain":             true, // defaults to cluster.local
 	"KubeNetworkConfigV1Alpha1.NetworkDNSDomain": true, // defaults to cluster.local
+	"EtcFileConfigV1Alpha1.FileMode":             true, // Mode() defaults 0 to 0o644; Validate checks only name and path
+	"EtcFileConfigV1Alpha1.Contents":             true, // Validate checks only name and path, so an empty file is valid
 }
 
 // secretFields are machinery fields that carry secret material, keyed

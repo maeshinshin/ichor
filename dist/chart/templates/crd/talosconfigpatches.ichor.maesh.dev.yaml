@@ -2299,9 +2299,6 @@ spec:
                             mode:
                               format: int32
                               type: integer
-                          required:
-                          - contents
-                          - mode
                           type: object
                         description: Files written under /etc, by file name.
                         type: object
@@ -16405,8 +16402,6 @@ spec:
                         name:
                           type: string
                       required:
-                      - contents
-                      - mode
                       - name
                       type: object
                     ethernetConfig:

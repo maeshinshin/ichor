@@ -32,6 +32,18 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
   was created but whose password was never stored, instead of leaving nobody able to sign in.
 - `ichor reclaim node` retries a write conflict when registering the node's address, and a
   failure names `spec.discovery.addresses` and the address to add by hand.
+- Security: an editor without the `approve` right can no longer move an approved
+  TalosMachine to another cluster or promote it to control plane.
+- Security: an external identity provider can no longer map a user or group into `ichor:`.
+  The rendered kube-apiserver authentication rules refuse `ichor:` for external issuers,
+  and the CRD refuses an external `usernamePrefix` or `groupsPrefix` that is `ichor:`,
+  starts with it, or is the start of it. The control planes roll this out with an API
+  server restart, with no reboot.
+- The refusal for `k8sServiceHost`/`k8sServicePort` in replaced mode was cut off
+  mid-sentence.
+- The controller writes its release-check egress policy back within 30 seconds of a
+  deletion. The installer-image policy is rechecked every 30 seconds.
+- The installer Role no longer grants `patch` on Deployments.
 
 ### Docs
 

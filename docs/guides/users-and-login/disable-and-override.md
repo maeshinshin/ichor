@@ -21,15 +21,16 @@ minutes, is in [Sign-in and sessions](../../concepts/sign-in-and-sessions.md).
 ## Override
 
 Ichor keeps a credential that does not depend on login: the `admin` client
-certificate in `~/.ichor/clusters/<name>/kubeconfig`, and the Talos `os:admin`
-identity in the same folder. Use it when ichor-ui is down, the issuer is
-broken, or every user is locked out.
+certificate in `~/.ichor/clusters/<name>/kubeconfig`. The Talos `os:admin`
+identity is not a file there: it comes from the secrets bundle in that folder
+(`secrets.yaml`), through `ichor create credentials NAME --bundle`. Use them
+when ichor-ui is down, the issuer is broken, or every user is locked out.
 
 > [!WARNING]
 > Once users are on, keep that folder offline and use it only in an incident.
 
 - The bundle there (`secrets.yaml`) is passphrase-encrypted ([The local secrets bundle](../hardening/secrets-bundle.md)); the kubeconfig is not, because `kubectl` reads it directly.
-- The bundle holds the CAs. With it, `ichor create credentials --bundle` makes a new kubeconfig and talosconfig even when the cluster is unreachable and no kubeconfig is left:
+- The bundle holds the CAs. With it, `ichor create credentials NAME --bundle` makes a new kubeconfig and talosconfig even when the cluster is unreachable and no kubeconfig is left:
 
   ```sh
   ichor create credentials NAME --bundle secrets.yaml --kube-server https://<address>:6443 --talos-endpoints <address>

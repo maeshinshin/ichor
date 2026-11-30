@@ -20,7 +20,7 @@ import { useAction } from '@/hooks/use-action'
 import { operationClient } from '@/lib/connect'
 import { notifyDone } from '@/lib/notify'
 import { describeError, isOverridable } from '@/lib/errors'
-import { versionProblem } from '@/lib/clusterOps'
+import { nothingToUpgrade, upgradeTargetProblem } from '@/lib/clusterOps'
 import { confirmMatches, kindNeedsTypedName, kubernetesStages, planCounts, planSteps, targetError, type OpKind } from '@/lib/operations'
 import { caNeedsCredentials, caTargetChoices, defaultCATargets, toggleCATarget, type CATarget } from '@/lib/caTargets'
 import { t } from '@/lib/i18n'
@@ -86,7 +86,7 @@ export function StartOperationDialog({
   const needsTarget = !needsName
   const targetProblem = needsTarget ? checkTarget(kind, current, target) : null
   const startable =
-    plan !== null && plan.blocked === '' && (!needsName || confirmMatches(typed, cluster.name)) && !busy
+    plan !== null && plan.blocked === '' && !nothingToUpgrade(kind, plan) && (!needsName || confirmMatches(typed, cluster.name)) && !busy
 
   useEffect(() => {
     if (!open || !isVersionPick) return
@@ -272,6 +272,13 @@ export function StartOperationDialog({
         </Alert>
       )}
 
+      {plan && nothingToUpgrade(kind, plan) && (
+        <Alert>
+          <InfoIcon />
+          <AlertDescription>{t('ops.plan.nothingToDo')}</AlertDescription>
+        </Alert>
+      )}
+
       {plan && <PlanView kind={kind} plan={plan} clusterName={cluster.name} />}
 
       {plan && plan.warning !== '' && (
@@ -322,7 +329,7 @@ function checkTarget(kind: OpKind, current: string, target: string): TargetProbl
   const shape = targetError(kind, target)
   if (shape) return shape
   if (kind === 'cni') return current !== '' && target.trim() === current ? 'same' : null
-  return versionProblem(current, target)
+  return upgradeTargetProblem(kind, current, target)
 }
 
 function problemText(kind: OpKind, problem: TargetProblem, current: string): string {

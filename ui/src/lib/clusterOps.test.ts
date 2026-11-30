@@ -6,6 +6,8 @@ import {
   apiRestartPendingCount,
   rebootPendingCount,
   versionProblem,
+  upgradeTargetProblem,
+  nothingToUpgrade,
   type OpRow,
 } from './clusterOps.ts'
 
@@ -75,3 +77,18 @@ test('nodes that wait for a reboot are counted', () => {
   assert.equal(apiRestartPendingCount([m([], 'APIServerRestartRequired'), m([], 'RebootRequired'), m([])]), 1)
 })
 
+
+test('a schematic-only Talos upgrade may target the running version', () => {
+  assert.equal(upgradeTargetProblem('talos', 'v1.14.0', 'v1.14.0'), null)
+  assert.equal(upgradeTargetProblem('kubernetes', 'v1.36.2', 'v1.36.2'), 'same')
+  assert.equal(upgradeTargetProblem('talos', 'v1.14.1', 'v1.14.0'), 'older')
+  assert.equal(upgradeTargetProblem('talos', 'v1.14.0', ''), 'required')
+})
+
+test('a Talos plan with no spec change and no schematic change has nothing to do', () => {
+  const plan = { target: 'v1.14.0', current: 'v1.14.0', specChanges: false, targetSchematic: '' }
+  assert.equal(nothingToUpgrade('talos', plan), true)
+  assert.equal(nothingToUpgrade('talos', { ...plan, targetSchematic: 'abc' }), false)
+  assert.equal(nothingToUpgrade('talos', { ...plan, target: 'v1.14.1', specChanges: true }), false)
+  assert.equal(nothingToUpgrade('kubernetes', plan), false)
+})

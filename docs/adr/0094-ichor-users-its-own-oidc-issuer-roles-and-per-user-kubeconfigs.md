@@ -231,3 +231,7 @@ Decided by the maintainer: sign-in is a setting that cannot be turned off. Nothi
 ## Amendment (2026-11-25): `ichor init` rolls the authentication config out itself
 
 A new cluster ended `APIServerRestartRequired` until the operator ran `ichor rollout config`, although nothing had run on it yet. The authentication config cannot be in the first boot config: it needs the issuer's CA and the ichor-ui ClusterIP, which the controller makes in the cluster once ichor-ui exists. Decided: after the Cilium hand-over and ichor-ui, `init` creates the `config` TalosOperation (what `ichor rollout config` starts; the controller does the node write) and waits for it, so the cluster ends Ready. On one control plane init says the Kubernetes API is down for a few minutes. A run that cannot finish it (a dev build with no controller, a timeout, a stopped operation) warns and keeps the old notice to run `ichor rollout config`. `ichor adopt` and `ichor upgrade ichor` keep the consent step above: the cluster already runs, and the operator chooses when its API server restarts.
+
+## Amendment (2026-11-30): the rendered rules also refuse `ichor:`
+
+A prefix such as `ichor` passed the webhook rule and, with an IdP group `:admin`, produced `ichor:admin`. Every external entry now also renders `!user.username.startsWith('ichor:')` and `!user.groups.exists(g, g.startsWith('ichor:'))` (Ichor's own entry does not), and the CRD refuses a prefix that is the start of `ichor:` as well as one that starts with it.

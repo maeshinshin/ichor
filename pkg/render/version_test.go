@@ -54,8 +54,8 @@ const (
 
 	kubeProxyReplaced = "replaced"
 
-	pinnedVersion     = 2
-	pinnedFingerprint = "sha256:d6f54a89419d753b60f464b4140b27aa4e6ac699cbc6b6af785af43db2f558dc"
+	pinnedVersion     = 3
+	pinnedFingerprint = "sha256:227ea1c8854b477f407587f7757fd7c462c084f48c436a299f5436972fa89433"
 )
 
 // leaves flattens a YAML stream into "doc<n>.path" -> value.

@@ -129,13 +129,13 @@ func AuthenticationConfiguration(
 				URL: spec.Ichor.URL, DiscoveryURL: &discovery, CertificateAuthority: trust.CAPEM,
 				Audiences: []string{IchorKubeAudience},
 			},
-			"sub", IchorPrefix, "groups", IchorPrefix))
+			"sub", IchorPrefix, "groups", IchorPrefix, false))
 	}
 
 	for _, e := range spec.External {
 		cfg.JWT = append(cfg.JWT, jwtAuthenticator(
 			apiserverv1.Issuer{URL: e.IssuerURL, CertificateAuthority: e.CertificateAuthority, Audiences: e.Audiences},
-			e.UsernameClaim, e.UsernamePrefix, e.GroupsClaim, e.GroupsPrefix))
+			e.UsernameClaim, e.UsernamePrefix, e.GroupsClaim, e.GroupsPrefix, true))
 	}
 
 	if err := validateAuthenticationConfiguration(cfg); err != nil {
@@ -146,14 +146,34 @@ func AuthenticationConfiguration(
 }
 
 // jwtAuthenticator is one jwt[] element: the issuer, the claim mappings with their prefixes, and
-// the rules that keep a token from naming a system: user or group.
+// the rules that keep a token from naming a system: user or group, and, when external, an ichor:
+// one (a prefix such as "ichor" plus a claim ":admin" would otherwise reach ichor:admin).
 func jwtAuthenticator(
-	issuer apiserverv1.Issuer, userClaim, userPrefix, groupsClaim, groupsPrefix string,
+	issuer apiserverv1.Issuer, userClaim, userPrefix, groupsClaim, groupsPrefix string, external bool,
 ) apiserverv1.JWTAuthenticator {
 	// More than one audience needs audienceMatchPolicy MatchAny, or kube-apiserver refuses the file
 	// and crash-loops (hardware spike): Talos does not validate the document.
 	if len(issuer.Audiences) > 1 {
 		issuer.AudienceMatchPolicy = apiserverv1.AudienceMatchPolicyMatchAny
+	}
+
+	rules := []apiserverv1.UserValidationRule{
+		{Expression: "!user.username.startsWith('system:')", Message: "username cannot use reserved system: prefix"},
+		{
+			Expression: "!user.groups.exists(g, g.startsWith('system:'))",
+			Message:    "groups cannot use reserved system: prefix",
+		},
+	}
+	if external {
+		rules = append(rules,
+			apiserverv1.UserValidationRule{
+				Expression: "!user.username.startsWith('" + IchorPrefix + "')",
+				Message:    "username cannot use Ichor's reserved ichor: prefix",
+			},
+			apiserverv1.UserValidationRule{
+				Expression: "!user.groups.exists(g, g.startsWith('" + IchorPrefix + "'))",
+				Message:    "groups cannot use Ichor's reserved ichor: prefix",
+			})
 	}
 
 	return apiserverv1.JWTAuthenticator{
@@ -162,13 +182,7 @@ func jwtAuthenticator(
 			Username: apiserverv1.PrefixedClaimOrExpression{Claim: userClaim, Prefix: &userPrefix},
 			Groups:   apiserverv1.PrefixedClaimOrExpression{Claim: groupsClaim, Prefix: &groupsPrefix},
 		},
-		UserValidationRules: []apiserverv1.UserValidationRule{
-			{Expression: "!user.username.startsWith('system:')", Message: "username cannot use reserved system: prefix"},
-			{
-				Expression: "!user.groups.exists(g, g.startsWith('system:'))",
-				Message:    "groups cannot use reserved system: prefix",
-			},
-		},
+		UserValidationRules: rules,
 	}
 }
 

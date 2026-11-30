@@ -135,6 +135,12 @@ func approvalWarnings(oldObj, newObj *ichorv1alpha1.TalosMachine) admission.Warn
 func (v *TalosMachineCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *ichorv1alpha1.TalosMachine) (admission.Warnings, error) {
 	talosmachinelog.Info("Validation for TalosMachine upon update", "name", newObj.GetName())
 
+	if isApprovedRole(oldObj, roleControlPlane) {
+		if err := v.checkControlPlaneLeaves(ctx, oldObj, newObj); err != nil {
+			return nil, err
+		}
+	}
+
 	if err := v.checkEndpoint(ctx, oldObj, newObj); err != nil {
 		return nil, err
 	}
@@ -313,6 +319,22 @@ func (v *TalosMachineCustomValidator) checkWorkerLeaves(ctx context.Context, m *
 	return v.Can.checkLastWorker(ctx, workers-1, "talosmachines", m.Name, m.Namespace)
 }
 
+// checkControlPlaneLeaves guards an approved control plane against leaving its cluster by an update.
+// A converged control plane cannot change cluster or role in place (ADR 0128), so a re-role or a move
+// is refused outright; an un-approve is a removal and runs the checks a delete runs.
+func (v *TalosMachineCustomValidator) checkControlPlaneLeaves(ctx context.Context, oldObj, newObj *ichorv1alpha1.TalosMachine) error {
+	if newObj.Spec.Role != roleControlPlane || !sameCluster(oldObj, newObj) {
+		return fmt.Errorf("approved control plane %q cannot change its role or cluster: it is an etcd member "+
+			"(remove the machine with `ichor` remove or reset, then add it again)", newObj.Name)
+	}
+
+	if newObj.Spec.IsApproved() {
+		return nil
+	}
+
+	return v.checkControlPlaneRemoval(ctx, oldObj)
+}
+
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type TalosMachine.
 func (v *TalosMachineCustomValidator) ValidateDelete(ctx context.Context, obj *ichorv1alpha1.TalosMachine) (admission.Warnings, error) {
 	talosmachinelog.Info("Validation for TalosMachine upon deletion", "name", obj.GetName())
@@ -332,11 +354,17 @@ func (v *TalosMachineCustomValidator) ValidateDelete(ctx context.Context, obj *i
 		return nil, nil
 	}
 
+	return nil, v.checkControlPlaneRemoval(ctx, obj)
+}
+
+// checkControlPlaneRemoval runs the quorum, last-control-plane and declared-count checks for an
+// approved control plane leaving; obj is stored approved, so the count includes it.
+func (v *TalosMachineCustomValidator) checkControlPlaneRemoval(ctx context.Context, obj *ichorv1alpha1.TalosMachine) error {
 	// The quorum guard protects a cluster that still exists (ADR 0010). With its TalosCluster gone or
 	// deleting, nothing is managed any more and the machine is released: the allow-delete check above
 	// is all that applies. getCluster answers nil for both.
 	if cluster, err := v.getCluster(ctx, obj); err != nil || cluster == nil {
-		return nil, err
+		return err
 	}
 
 	// Note: two concurrent deletes of different control planes in the
@@ -360,8 +388,8 @@ func (v *TalosMachineCustomValidator) ValidateDelete(ctx context.Context, obj *i
 	// is what actually decides whether the object ever stops existing.
 	controlPlanes, err := deleteguard.CountApprovedControlPlanes(ctx, v.APIReader, obj.Namespace, obj.Spec.ClusterRef.Name)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	return nil, deleteguard.CheckControlPlaneQuorum(controlPlanes)
+	return deleteguard.CheckControlPlaneQuorum(controlPlanes)
 }

@@ -195,6 +195,47 @@ var _ = Describe("ReleaseCheck", Ordered, func() {
 		Expect(get()).To(MatchError(apierrors.IsNotFound, "and not written again"))
 	})
 
+	It("writes the release check's policy again within a sweep once it was deleted, and only beside the base policy", func() {
+		createInstallation("v0.1.0")
+
+		get := func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Namespace: releaseCheckNS, Name: DefaultReleaseCheckPolicyName}, cnpGVK())
+		}
+		rc := newCheck(listing("0.2.0"), true)
+		sweep := &StrandedPolicies{Client: k8sClient, Namespace: releaseCheckNS, Names: []string{DefaultReleaseCheckPolicyName}, Restore: rc.Restore}
+
+		// Positive control: no base policy, so the sweep writes nothing.
+		Expect(sweep.Sync(ctx)).To(Succeed())
+		Expect(get()).To(MatchError(apierrors.IsNotFound, "no base policy, no rule"))
+
+		static := cnpGVK()
+		static.SetNamespace(releaseCheckNS)
+		static.SetName("ichor-controller-manager")
+		static.Object[keySpec] = map[string]any{"endpointSelector": map[string]any{"matchLabels": map[string]any{
+			"control-plane": "controller-manager", nameLabel: releaseCheckApp,
+		}}, keyEgress: []any{map[string]any{}}}
+		Expect(k8sClient.Create(ctx, static)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, static))).To(Succeed()) })
+
+		Expect(rc.check(ctx)).To(BeTrue())
+		Expect(get()).To(Succeed())
+
+		rule := cnpGVK()
+		rule.SetNamespace(releaseCheckNS)
+		rule.SetName(DefaultReleaseCheckPolicyName)
+		Expect(k8sClient.Delete(ctx, rule)).To(Succeed())
+		Expect(get()).To(MatchError(apierrors.IsNotFound, "deleted"))
+
+		Expect(sweep.Sync(ctx)).To(Succeed())
+		Expect(get()).To(Succeed())
+
+		// With the check off, the sweep does not bring it back.
+		Expect(k8sClient.Delete(ctx, rule)).To(Succeed())
+		sweep.Restore = newCheck(listing("0.2.0"), false).Restore
+		Expect(sweep.Sync(ctx)).To(Succeed())
+		Expect(get()).To(MatchError(apierrors.IsNotFound, "switch is off"))
+	})
+
 	// byRepo lists the given repositories; any other one fails, as an unreachable registry would.
 	byRepo := func(tags map[string][]string) releasecheck.Lister {
 		return func(repo string) ([]string, error) {

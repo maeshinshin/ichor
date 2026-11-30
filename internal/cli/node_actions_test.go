@@ -21,10 +21,14 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"connectrpc.com/connect"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
@@ -301,5 +305,113 @@ func TestNodeRemoveAllDoesNotClaimUserDisks(t *testing.T) {
 
 	if !strings.Contains(usage, "all (the whole system disk, as system-disk; user disks are not wiped)") {
 		t.Fatalf("the --wipe-mode usage for all must say user disks are not wiped: %q", usage)
+	}
+}
+
+// removeFollowClients is nodeActionClients where the machine carries a finalizer, so a remove leaves
+// it deleting until the test lets go: after releaseAt reads of the deleting machine the finalizer is
+// dropped, the way the controller's finish does. cond, if set, is the Removal condition it starts with.
+func removeFollowClients(t *testing.T, releaseAt int, cond *metav1.Condition) *apiClients {
+	t.Helper()
+
+	setAPITestFlags(t, true)
+	apiOpts.Override = true
+
+	base := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(opTestObjects()...).Build()
+
+	var m ichorv1alpha1.TalosMachine
+	if err := base.Get(context.Background(), types.NamespacedName{Namespace: testNamespace, Name: testMachineName}, &m); err != nil {
+		t.Fatal(err)
+	}
+
+	m.Finalizers = []string{"ichor.maesh.dev/test"}
+	if cond != nil {
+		m.Status.Conditions = []metav1.Condition{*cond}
+	}
+
+	if err := base.Update(context.Background(), &m); err != nil {
+		t.Fatal(err)
+	}
+
+	reads := 0
+
+	k8s := interceptor.NewClient(reviewAs(true, base), interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			err := c.Get(ctx, key, obj, opts...)
+			if tm, ok := obj.(*ichorv1alpha1.TalosMachine); ok && err == nil && !tm.DeletionTimestamp.IsZero() {
+				if reads++; reads == releaseAt {
+					tm.Finalizers = nil
+
+					return c.Update(ctx, tm)
+				}
+			}
+
+			return err
+		},
+	})
+
+	return localClients(apiOpts, apiDeps{K8s: k8s})
+}
+
+var removeSpec = nodeActionSpec{Machine: testMachineName, Action: pb.NodeAction_NODE_ACTION_REMOVE, Confirm: testMachineName}
+
+func TestNodeRemoveFollowWaitsForTheMachineToGo(t *testing.T) {
+	setWatchInterval(t, time.Millisecond)
+
+	c := removeFollowClients(t, 3, &metav1.Condition{
+		Type: "Removal", Status: metav1.ConditionFalse, Reason: "DrainFailed", Message: "pod web-0 holds it back",
+	})
+
+	var errw bytes.Buffer
+
+	s := removeSpec
+	s.Follow = true
+
+	if err := runNodeAction(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &errw, s); err != nil {
+		t.Fatalf("follow = %v\n%s", err, errw.String())
+	}
+
+	if got := strings.Count(errw.String(), "DrainFailed"); got != 1 {
+		t.Fatalf("an unchanged condition is printed once, got %d:\n%s", got, errw.String())
+	}
+
+	if _, err := c.Machine.GetMachine(context.Background(), connect.NewRequest(&pb.GetMachineRequest{Machine: objectRef(testNamespace, testMachineName)})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("--follow returned while the machine is still there: %v", err)
+	}
+}
+
+func TestNodeRemoveFollowFailsOnARefusedRemoval(t *testing.T) {
+	setWatchInterval(t, time.Millisecond)
+
+	c := removeFollowClients(t, 1000, &metav1.Condition{
+		Type: "Removal", Status: metav1.ConditionFalse, Reason: "RemovalRefused", Message: "below etcd quorum",
+	})
+
+	s := removeSpec
+	s.Follow = true
+
+	err := runNodeAction(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, s)
+	if err == nil || !strings.Contains(err.Error(), "below etcd quorum") {
+		t.Fatalf("a refused removal must fail --follow: %v", err)
+	}
+}
+
+func TestNodeRemoveWithoutFollowReturnsAtOnce(t *testing.T) {
+	c := removeFollowClients(t, 1000, nil)
+
+	if err := runNodeAction(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, removeSpec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNodeRemoveNextSaysAddItAgainOnceInJSON(t *testing.T) {
+	setAPITestFlags(t, true)
+
+	var errw bytes.Buffer
+
+	nodeRemoveNext(&errw, false, "")
+
+	if got := strings.Count(strings.ToLower(errw.String()), "add it again"); got != 1 {
+		t.Fatalf("want one \"add it again\", got %d:\n%s", got, errw.String())
 	}
 }

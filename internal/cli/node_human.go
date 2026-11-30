@@ -20,6 +20,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"strings"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
@@ -142,7 +143,7 @@ func nodeRemoveNext(errw io.Writer, reboot bool, wipeMode string) {
 	}
 
 	if outputFormat != outputHuman {
-		_, _ = fmt.Fprintf(errw, "Next: %s To add it again: %s.\n", did, back)
+		_, _ = fmt.Fprintf(errw, "Next: %s %s.\n", did, strings.ToUpper(back[:1])+back[1:])
 
 		return
 	}

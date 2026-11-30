@@ -398,6 +398,33 @@ var _ = Describe("TalosOperationReconciler", func() {
 		expectPausedBecause(fetchOperation(op), reasonOperationLockHeld)
 	})
 
+	It("stamps status.toVersion with the cluster's target when a talos or kubernetes operation starts, and never rewrites it", func() {
+		cluster := newOpTestCluster()
+		r, _ := newOpTestReconciler(nil)
+
+		for kind, want := range map[string]string{
+			ichorv1alpha1.TalosOperationKindTalos:      cluster.Spec.TalosVersion,
+			ichorv1alpha1.TalosOperationKindKubernetes: cluster.Spec.KubernetesVersion,
+		} {
+			Expect(want).NotTo(BeEmpty())
+
+			op := newOpTestOperationOfKind(cluster.Name, kind)
+			mustReconcileOperation(r, op)
+			Expect(fetchOperation(op).Status.ToVersion).To(Equal(want), kind)
+		}
+
+		// A later upgrade moves the spec; the stamp of an operation that already started stays.
+		op := newOpTestOperationOfKind(cluster.Name, ichorv1alpha1.TalosOperationKindTalos)
+		mustReconcileOperation(r, op)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cluster), cluster)).To(Succeed())
+
+		stamped := cluster.Spec.TalosVersion
+		cluster.Spec.TalosVersion = "v9.9.9"
+		Expect(k8sClient.Update(ctx, cluster)).To(Succeed())
+		mustReconcileOperation(r, op)
+		Expect(fetchOperation(op).Status.ToVersion).To(Equal(stamped))
+	})
+
 	It("advances control planes one at a time before touching any worker, respects maxUnavailable, excludes a held machine, and completes", func() {
 		cluster := newOpTestCluster()
 		// Three, not two: a live, approved control-plane count of two is

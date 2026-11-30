@@ -256,6 +256,8 @@ func (r *TalosOperationReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return r.lockUnavailable(ctx, &op, err)
 	}
 
+	stampToVersion(&op, &cluster)
+
 	if res, handled, err := r.advanceOwnStateMachine(ctx, &op, &cluster, lock); handled {
 		return res, err
 	}
@@ -664,6 +666,22 @@ func renewRefusal(ctx context.Context, err error) (ctrl.Result, error) {
 	}
 
 	return ctrl.Result{}, err
+}
+
+// stampToVersion records, once and in memory, the version a Talos or Kubernetes upgrade is heading to: the
+// cluster's spec at the moment it starts. The setPhase that ends the pass persists it, so a later upgrade
+// that moves the spec leaves this operation's own target alone (ADR 0133).
+func stampToVersion(op *ichorv1alpha1.TalosOperation, cluster *ichorv1alpha1.TalosCluster) {
+	if op.Status.ToVersion != "" {
+		return
+	}
+
+	switch op.Spec.Kind {
+	case ichorv1alpha1.TalosOperationKindTalos:
+		op.Status.ToVersion = cluster.Spec.TalosVersion
+	case ichorv1alpha1.TalosOperationKindKubernetes:
+		op.Status.ToVersion = cluster.Spec.KubernetesVersion
+	}
 }
 
 // advanceOwnStateMachine runs the kinds that are not a rollout over the machines but a state machine of

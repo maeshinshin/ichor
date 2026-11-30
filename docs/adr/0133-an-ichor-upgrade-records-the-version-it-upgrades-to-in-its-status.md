@@ -1,6 +1,6 @@
 # 0133. An Ichor upgrade records the version it upgrades to in its status
 
-Status: Accepted · Date: 2026-11-06 · Design section: Operations · Builds on: 0043, 0108
+Status: Accepted, amended · Date: 2026-11-06 · Design section: Operations · Builds on: 0043, 0108
 
 Decided: An `ichor` TalosOperation carries `status.toVersion`, the controller copies `IchorInstallation.spec.version` into it once, when it first advances the upgrade, and never rewrites it; the UI and CLI show it for every phase.
 
@@ -23,3 +23,7 @@ The operation records where an Ichor upgrade started (the `ichor.maesh.dev/from-
 ## Risks
 
 An operation that started before the upgrade of Ichor to a version with this field has none; it shows what it did before.
+
+## Amendment, 2026-12-01
+
+`talos` and `kubernetes` operations are stamped the same way: `status.toVersion` is `spec.talosVersion` or `spec.kubernetesVersion` as the controller starts the operation, and the detail page shows the stamp. A finished or paused one without it shows no target.

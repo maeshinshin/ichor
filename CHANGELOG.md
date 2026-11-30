@@ -16,6 +16,17 @@
   controller's namespace. A script passing another value now fails before anything is
   written.
 
+### Fixes
+
+- The UI can start a schematic-only Talos upgrade: a Talos target equal to the running
+  version no longer disables Review, and the plan says "nothing to do" when neither the
+  version nor the schematic changes. A Kubernetes target equal to the running version is
+  still refused.
+- A finished Talos or Kubernetes operation shows its own target, not the cluster's
+  current version. The controller records it in `status.toVersion` when the operation
+  starts; an operation that started before this shows no target once it is finished or
+  paused (ADR 0133).
+
 ## v0.3.7 (2026-11-29)
 
 A patch release of fixes to v0.3.6. No CRD field is added or removed.

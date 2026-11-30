@@ -389,10 +389,7 @@ func (r *TalosMachineReconciler) reconcileRemoval(ctx context.Context, m *ichorv
 			return err
 		}
 
-		isControlPlane, deadMember = member, dead
-		if member {
-			nodeName = name
-		}
+		isControlPlane, deadMember, nodeName = member, dead, name
 	}
 
 	// Such a removal only waits for its Node: the drain and the etcd step are done, and a node that is
@@ -466,17 +463,17 @@ func (r *TalosMachineReconciler) workerMembership(
 	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, nodeName string, resumed bool,
 ) (member, dead bool, name string, stop bool, err error) {
 	if resumed {
-		return false, false, "", false, nil // the member step was passed by an earlier round
+		return false, false, nodeName, false, nil // the member step was passed by an earlier round
 	}
 
 	name, member, err = r.liveEtcdMember(ctx, cluster, m, nodeName)
 	if err != nil {
-		return false, false, "", true, r.removalDeferred(ctx, m, reasonEtcdMemberRemoveFail,
+		return false, false, nodeName, true, r.removalDeferred(ctx, m, reasonEtcdMemberRemoveFail,
 			fmt.Sprintf("cannot tell whether %q is still an etcd member, so it is not reset: %v", m.Name, err))
 	}
 
 	if !member {
-		return false, false, "", false, nil
+		return false, false, nodeName, false, nil
 	}
 
 	dead, stop, err = r.removalCounts(ctx, cluster, m, 1, false)

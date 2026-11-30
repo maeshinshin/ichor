@@ -57,7 +57,7 @@ var OwnedKeys = map[string]string{
 }
 
 const kubePrismWhy = ", because spec.cni.kubeProxy is replaced; " +
-	"with kube-proxy enabled Ichor does not set it and you may"
+	"with kube-proxy enabled Ichor does not set it and you may set it yourself"
 
 const clusterWideSecretsReason = "the Cilium agent, a privileged pod on every node, may read Secrets only in " +
 	"cilium-secrets, not cluster-wide"

@@ -123,3 +123,5 @@ entry left in `countplanesAllowedFuncs` (ADR 0010's guard).
 
 Side effects of the default: a deleting machine is no longer picked as a snapshot source, a rolling-operation
 candidate, or waited for by the kube-proxy switch, and does not make a TalosStorage look unconverged.
+
+Amended 2026-12-01: an approved control plane cannot leave its cluster by an update either. The webhook refuses a change of its `spec.role` away from controlplane or of `spec.clusterRef.name` (a converged control plane cannot change either in place, ADR 0128; remove the machine, then add it again), and treats an un-approve as a removal that runs the checks a delete runs. A removal also follows the live etcd member list, not `spec.role`: a machine still in etcd is counted, checked and taken out of etcd before any reset, and a removal that cannot read the list does not reset.

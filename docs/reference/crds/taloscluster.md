@@ -34,7 +34,7 @@ Version v1alpha1: has a `status` subresource.
 | `spec.authentication.external[].groupsPrefix` | `string` | no | groupsPrefix is put in front of every group, with the same restrictions as usernamePrefix. Default: `"oidc:"`. |
 | `spec.authentication.external[].issuerURL` | `string` | yes | issuerURL is the provider's issuer, an https URL without query or fragment. |
 | `spec.authentication.external[].usernameClaim` | `string` | no | usernameClaim is the token claim that names the user. Default: `"email"`. |
-| `spec.authentication.external[].usernamePrefix` | `string` | no | usernamePrefix is put in front of every username. It cannot be empty or start with "ichor:", so an external user can never be mistaken for an Ichor user. Default: `"oidc:"`. |
+| `spec.authentication.external[].usernamePrefix` | `string` | no | usernamePrefix is put in front of every username. It cannot be empty, start with "ichor:" or be the start of it (such as "ichor" or "i", which a claim ":x" would turn into "ichor:x"), so an external user can never be mistaken for an Ichor user. Default: `"oidc:"`. |
 | `spec.authentication.ichor` | `object` | no | ichor turns on Ichor's own OIDC issuer (ichor-ui) as a kube-apiserver authenticator. Users appear as ichor:\<name>, groups as ichor:\<role>. |
 | `spec.authentication.ichor.enabled` | `boolean` | no | enabled renders Ichor's issuer into the kube-apiserver. It needs the trust ConfigMap ichor-oidc-trust (the controller publishes it); without it the render fails and says so. Default: `false`. |
 | `spec.authentication.ichor.url` | `string` | yes | url is the external https URL of ichor-ui. It is the issuer (the iss claim of every token). |

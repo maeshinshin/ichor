@@ -385,8 +385,8 @@ Version v1alpha1: has a `status` subresource.
 | `spec.config.machine.disks[].partitions[].size` | `string` | no |  |
 | `spec.config.machine.env` | `map[string]string` | no |  |
 | `spec.config.machine.etcFiles` | `map[string]object` | no | Files written under /etc, by file name. |
-| `spec.config.machine.etcFiles.<key>.contents` | `string` | yes |  |
-| `spec.config.machine.etcFiles.<key>.mode` | `integer` | yes |  |
+| `spec.config.machine.etcFiles.<key>.contents` | `string` | no |  |
+| `spec.config.machine.etcFiles.<key>.mode` | `integer` | no |  |
 | `spec.config.machine.extensionServices` | `map[string]object` | no | Configuration of extension services, by service name. |
 | `spec.config.machine.extensionServices.<key>.configFiles` | `[]object` | no |  |
 | `spec.config.machine.extensionServices.<key>.configFiles[].content` | `string` | yes |  |
@@ -2859,8 +2859,8 @@ Version v1alpha1: has a `status` subresource.
 | `spec.documents[].environmentConfig` **(deprecated)** | `object` | no | environmentConfig is a Talos EnvironmentConfig document; populated when kind is "EnvironmentConfig". |
 | `spec.documents[].environmentConfig.variables` **(deprecated)** | `map[string]string` | yes |  |
 | `spec.documents[].etcFileConfig` **(deprecated)** | `object` | no | etcFileConfig is a Talos EtcFileConfig document; populated when kind is "EtcFileConfig". |
-| `spec.documents[].etcFileConfig.contents` **(deprecated)** | `string` | yes |  |
-| `spec.documents[].etcFileConfig.mode` **(deprecated)** | `integer` | yes |  |
+| `spec.documents[].etcFileConfig.contents` **(deprecated)** | `string` | no |  |
+| `spec.documents[].etcFileConfig.mode` **(deprecated)** | `integer` | no |  |
 | `spec.documents[].etcFileConfig.name` **(deprecated)** | `string` | yes |  |
 | `spec.documents[].ethernetConfig` **(deprecated)** | `object` | no | ethernetConfig is a Talos EthernetConfig document; populated when kind is "EthernetConfig". |
 | `spec.documents[].ethernetConfig.channels` **(deprecated)** | `object` | no | Talos: EthernetChannelsConfig — https://docs.siderolabs.com/talos/v1.14/reference/configuration/network/ethernetconfig |

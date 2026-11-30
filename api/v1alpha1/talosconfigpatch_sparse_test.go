@@ -23,6 +23,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	"github.com/maeshinshin/ichor/pkg/ichorconfig"
 )
 
@@ -35,11 +37,34 @@ var _ = Describe("TalosConfigPatch fields Talos lets you omit", func() {
 		return k8sClient.Create(context.Background(), newConfigPatchWithConfig(&c))
 	}
 
+	// The typed struct always writes mode and contents, so the omitted-key cases go to the API server as raw JSON.
+	createRaw := func(config string) error {
+		u := &unstructured.Unstructured{}
+		Expect(u.UnmarshalJSON([]byte(`{"apiVersion":"ichor.maesh.dev/v1alpha1","kind":"TalosConfigPatch","spec":{"clusterRef":{"name":"` +
+			literalCluster + `"},"layer":"` + literalCluster + `","config":` + config + `}}`))).To(Succeed())
+		u.SetGenerateName(literalGenerateName)
+		u.SetNamespace(testNamespace)
+
+		return k8sClient.Create(context.Background(), u)
+	}
+
 	It("admits machine.install with only extraKernelArgs", func() {
 		Expect(create(`{"machine":{"install":{"extraKernelArgs":["talos.platform=metal"]}}}`)).To(Succeed())
 	})
 
 	It("admits a route without a gateway", func() {
 		Expect(create(`{"machine":{"network":{"interfaces":[{"interface":"eth0","routes":[{"network":"10.0.0.0/8"}]}]}}}`)).To(Succeed())
+	})
+
+	It("admits an etcFiles entry with only contents", func() {
+		Expect(createRaw(`{"machine":{"etcFiles":{"motd":{"contents":"hello"}}}}`)).To(Succeed())
+	})
+
+	It("admits an etcFiles entry with only mode", func() {
+		Expect(createRaw(`{"machine":{"etcFiles":{"motd":{"mode":420}}}}`)).To(Succeed())
+	})
+
+	It("refuses an etcFiles entry whose mode is not a number", func() {
+		Expect(createRaw(`{"machine":{"etcFiles":{"motd":{"mode":"rw"}}}}`)).NotTo(Succeed())
 	})
 })

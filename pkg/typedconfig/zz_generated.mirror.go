@@ -774,10 +774,10 @@ type EnvironmentV1Alpha1 struct {
 type EtcFileConfigV1Alpha1 struct {
 	// +required
 	MetaName string `json:"name"`
-	// +required
-	FileMode uint32 `json:"mode"`
-	// +required
-	Contents string `json:"contents"`
+	// +optional
+	FileMode uint32 `json:"mode,omitempty"`
+	// +optional
+	Contents string `json:"contents,omitempty"`
 }
 
 // Talos: EtcdConfig — https://docs.siderolabs.com/talos/v1.14/reference/configuration/v1alpha1/config

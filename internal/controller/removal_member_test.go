@@ -109,4 +109,35 @@ var _ = Describe("removal follows etcd membership, not spec.role", func() {
 		Expect(machineGone(w)).To(BeTrue(), "a dead worker is removed, not held for a name it cannot give")
 		Expect(survivor.etcdRemoveIDs).To(BeEmpty())
 	})
+
+	// peerURLRemoval re-roles cps[0] (no spec.hostname, not dialable, no Node) and removes it with a reset; the
+	// one etcd member the survivors list has peer URL peer, under a hostname that is none of the machine's.
+	peerURLRemoval := func(peer string) *fakeTalosClient {
+		cps := newThreeControlPlanes() // cps[0]'s endpoint is 10.0.2.1:50000
+		survivor := &fakeTalosClient{etcdMembers: []EtcdMember{{ID: 7, Hostname: "talos-unrelated", PeerURLs: []string{peer}}}}
+		r := newTestReconciler(survivor)
+
+		got := fetchMachine(cps[0])
+		got.Annotations = map[string]string{resetOnDeleteAnnotation: resetOnDeleteValue}
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		reconcileEach(r, cps)
+
+		got = fetchMachine(cps[0])
+		got.Spec.Role = roleWorker
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, got)).To(Succeed())
+
+		r.TalosClient = perMachineClientFactory(map[string]*fakeTalosClient{cps[1].Name: survivor, cps[2].Name: survivor})
+		_, _ = reconcileMachine(r, cps[0])
+
+		return survivor
+	}
+
+	It("removes a machine from etcd by the peer URL of its address when no hostname matches", func() {
+		Expect(peerURLRemoval("https://10.0.2.1:2380").etcdRemoveIDs).To(Equal([]uint64{7}))
+	})
+
+	It("does not take a member out of etcd when its peer URL is another address", func() {
+		Expect(peerURLRemoval("https://10.0.2.99:2380").etcdRemoveIDs).To(BeEmpty())
+	})
 })

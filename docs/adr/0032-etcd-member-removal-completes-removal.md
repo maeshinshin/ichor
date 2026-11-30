@@ -181,6 +181,11 @@ cluster" — deliberately not naming a specific target number, since the enum
 only allows 1, 3 or 5 and the arithmetically "obvious" next value
 (`current - 1`) is frequently not one of them.
 
+The list was later cut to the counts a removal can actually reach from the
+current number (each step down must pass the quorum check, ADR 0010), so from
+3 control planes the message names no count and says shrinking to 1 is not
+supported; from 5 it names 3.
+
 ### The four failure modes
 
 Architecture.md's "Nodes" section names four ways to get this fatally

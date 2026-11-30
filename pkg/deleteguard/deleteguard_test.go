@@ -19,6 +19,8 @@ package deleteguard
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -275,5 +277,52 @@ func TestApprovedMachinesDeleting(t *testing.T) {
 
 	if n, err := CountApprovedControlPlanes(context.Background(), c, "default", "west"); err != nil || n != 2 {
 		t.Errorf("CountApprovedControlPlanes = %d, %v; want 2 (the deleting control plane is not staying)", n, err)
+	}
+}
+
+// Every count the refusal tells the operator to lower to must be reachable: each removal on the way down
+// passes the quorum and the declared-count checks, so following the message never ends in another refusal.
+func TestCountRefusalNamesOnlyReachableTargets(t *testing.T) {
+	named := regexp.MustCompile(`\(to ([\d, or]+)\)`)
+
+	for _, tc := range []struct {
+		current int
+		want    []string
+	}{
+		{3, nil},
+		{4, []string{"3"}},
+		{5, []string{"3"}}, // positive control: 5 -> 4 -> 3 goes through
+	} {
+		err := CheckControlPlaneCount(tc.current, tc.current)
+		if err == nil {
+			t.Fatalf("current %d: no refusal", tc.current)
+		}
+
+		var targets []string
+		if m := named.FindStringSubmatch(err.Error()); m != nil {
+			targets = regexp.MustCompile(`\d+`).FindAllString(m[1], -1)
+		}
+
+		if !slices.Equal(targets, tc.want) {
+			t.Errorf("current %d names %v, want %v: %v", tc.current, targets, tc.want, err)
+		}
+
+		if tc.want == nil && !strings.Contains(err.Error(), "ADR 0010") {
+			t.Errorf("current %d: no count is reachable and no ADR 0010 note: %v", tc.current, err)
+		}
+
+		for _, target := range targets {
+			to, _ := strconv.Atoi(target)
+
+			for n := tc.current; n > to; n-- {
+				if err := CheckControlPlaneQuorum(n); err != nil {
+					t.Errorf("current %d, target %d: step %d -> %d refused: %v", tc.current, to, n, n-1, err)
+				}
+
+				if err := CheckControlPlaneCount(n, to); err != nil {
+					t.Errorf("current %d, target %d: step %d -> %d refused: %v", tc.current, to, n, n-1, err)
+				}
+			}
+		}
 	}
 }

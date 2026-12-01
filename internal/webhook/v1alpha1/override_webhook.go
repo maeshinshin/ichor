@@ -186,7 +186,14 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 		}
 	}
 
-	fields := ichorv1alpha1.NodeRootFieldsChanged(old.Spec.Config, updated.Spec.Config)
+	// A patch of Ichor v0.2 not migrated yet holds its settings in spec.documents: the migration to spec.config
+	// (ichor migrate patches, the installer) writes what is already there, so it is compared with that.
+	oldConfig := old.Spec.Config
+	if oldConfig == nil && len(old.Spec.Documents) > 0 {
+		oldConfig, _ = ichorv1alpha1.ConfigFromDocuments(old.Spec.Documents)
+	}
+
+	fields := ichorv1alpha1.NodeRootFieldsChanged(oldConfig, updated.Spec.Config)
 	if len(fields) == 0 {
 		return admission.Allowed("")
 	}

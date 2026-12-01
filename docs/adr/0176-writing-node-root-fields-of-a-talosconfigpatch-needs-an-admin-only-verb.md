@@ -1,0 +1,102 @@
+# 0176. Writing node-root fields of a TalosConfigPatch needs an admin-only verb
+
+Status: Accepted · Date: 2026-12-01 · Design section: Trust, Webhooks, Machine configuration · Builds on: 0094, 0131
+
+Decided: A user with only the built-in `ichor-operator` role could create or edit a `TalosConfigPatch` and so write any field of `spec.config`, among them `machine.staticPods.<name>.pod.spec` (a full PodSpec: privileged, `hostPID`, `hostNetwork`, a hostPath of `/`), `cluster.inlineManifests` (arbitrary manifests applied with cluster-admin rights) and `cluster.apiServer.extraArgs`. The controller renders a patch onto every node it selects, so that is root on the nodes, the Talos and Kubernetes PKI, and the Secrets in `ichor-system` (a self-managed `ichor init` cluster hosts it): operator was admin-equivalent. This ADR makes writing those fields a right of its own, the verb `update` on `talosconfigpatches/node-root-fields`, held by `ichor-admin` only and checked by the override admission webhook as the requesting user, so the UI, the CLI and `kubectl` obey it alike. An operator keeps every other patch field.
+
+## Context
+
+ADR 0131 closed the same hole for `spec.cni.cilium.values`: a layer whose content is code cannot be judged, so the right to write it is an administrative one, asked with a SubjectAccessReview on a subresource. The patch layer is wider than the values, and the typed `spec.config` (no raw YAML, `CLAUDE.md`) makes the fields enumerable, so this ADR gates the fields that matter instead of the whole kind: patching hostnames, sysctls, networks, volumes and the like stays an operator's routine work.
+
+## Decision
+
+### 1. The fields
+
+A field is node-root if setting it lets the writer run code, read or write host paths, or touch the cluster's PKI or control-plane processes, on a node. The list is `ichorv1alpha1.NodeRootFields` (`api/v1alpha1/talosconfigpatch_node_root.go`); a whole subtree is gated at its root, and a unit test walks the generated `pkg/ichorconfig` types so a rename cannot leave the gate guarding nothing.
+
+| Path in `spec.config` | Why |
+|---|---|
+| `machine.staticPods` | a full PodSpec per node: privileged, hostPID, hostPath / |
+| `machine.containers` | runs a container with its own mounts and security context |
+| `machine.extensionServices` | configures an installed extension service, with files and environment |
+| `machine.files` | writes files on the host |
+| `machine.etcFiles` | writes files under /etc on the host |
+| `machine.udev` | udev rules can run programs |
+| `machine.install.image` | chooses the installer image, so the OS that boots |
+| `machine.install.extraKernelArgs` | kernel command line, e.g. init= or security modules off |
+| `machine.install.extensions` | system extensions run as root on the node |
+| `machine.registries` | mirrors and registry TLS decide which image every node runs |
+| `machine.trustedRoots` | adds trusted CA roots to the node |
+| `machine.acceptedCAs` | a CA accepted for Talos API client certificates: mints os:admin |
+| `machine.imageVerification` | weakens image signature verification |
+| `machine.features.rbac` | turns the Talos API access control off |
+| `machine.features.apidCheckExtKeyUsage` | relaxes the Talos API client certificate check |
+| `machine.features.kubernetesTalosAPIAccess` | gives pods a Talos API role up to os:admin |
+| `machine.kubelet.image` | chooses the kubelet image, which runs as root |
+| `machine.kubelet.extraArgs` | any kubelet flag, e.g. a static pod path or a different authorisation |
+| `machine.kubelet.extraMounts` | host paths mounted into the kubelet, and so into pods |
+| `machine.kubelet.credentialProviderConfig` | runs a credential provider binary for image pulls |
+| `machine.kubelet.config` | kubelet configuration: authentication, authorisation, static pod paths |
+| `cluster.acceptedCAs` | a CA accepted for Kubernetes API client certificates: mints cluster-admin |
+| `cluster.etcd` | etcd image, arguments and CA key pair |
+| `cluster.network.cni.urls` | a CNI manifest URL is applied to the cluster with cluster-admin rights |
+| `cluster.externalCloudProvider` | manifest URLs are applied to the cluster with cluster-admin rights |
+| `cluster.inlineManifests` | arbitrary manifests applied to the cluster with cluster-admin rights |
+| `cluster.extraManifests` | manifest URLs applied to the cluster with cluster-admin rights |
+| `cluster.coreDNS.image` | an arbitrary image in the cluster DNS pods |
+| `cluster.apiServer.image` | chooses the kube-apiserver image |
+| `cluster.apiServer.extraArgs` | any kube-apiserver flag, e.g. --authorization-mode=AlwaysAllow |
+| `cluster.apiServer.extraVolumes` | host paths mounted into the kube-apiserver |
+| `cluster.apiServer.env` | environment of the kube-apiserver process |
+| `cluster.apiServer.admissionControl` | turns admission plugins and Pod Security off |
+| `cluster.apiServer.auditPolicy` | turns auditing off |
+| `cluster.apiServer.authorizationConfig` | adds a webhook authorizer that decides who may do what |
+| `cluster.controllerManager.image` | chooses the kube-controller-manager image |
+| `cluster.controllerManager.extraArgs` | any kube-controller-manager flag |
+| `cluster.controllerManager.extraVolumes` | host paths mounted into the kube-controller-manager |
+| `cluster.controllerManager.env` | environment of the kube-controller-manager process |
+| `cluster.scheduler.image` | chooses the kube-scheduler image |
+| `cluster.scheduler.extraArgs` | any kube-scheduler flag |
+| `cluster.scheduler.extraVolumes` | host paths mounted into the kube-scheduler |
+| `cluster.scheduler.env` | environment of the kube-scheduler process |
+| `cluster.scheduler.config` | scheduler configuration: extenders call out to a webhook |
+| `cluster.proxy.image` | chooses the kube-proxy image, a privileged host-network pod |
+| `cluster.proxy.extraArgs` | any kube-proxy flag |
+| `cluster.proxy.config` | kube-proxy configuration |
+
+Not gated, on purpose:
+
+- `machine.install.disk`, `diskSelector`, `wipe`, `bootloader`: they choose where, not what runs.
+- `machine.sysctls`, `sysfs`, `env`, `kernel`: no host binary a patch can name; the sysctl keys that run one (`kernel.core_pattern`) need a file on the host, which `machine.files` (gated) would be needed to write. Revisit if Talos ships a writable binary path.
+- `machine.logging`, `cluster.discovery`: data leaves the node, nothing runs.
+- `machine.network`, `disks`, `volumes`, `time`, `nodeLabels`, `seccompProfiles`, `certSANs`: ordinary node settings.
+- `cluster.network.cni.name`, `cluster.proxy.disabled|mode`, `cluster.controllerManager.enabled`, `cluster.coreDNS.enabled`: switches Ichor's own CNI and kube-proxy rules already govern.
+- `machine.registries` is gated even though only mirrors are common: a mirror endpoint decides which image every node pulls, which is code on the node, and the registry TLS block can switch verification off.
+
+### 2. The check
+
+`OverrideHandler.handlePatch` (`internal/webhook/v1alpha1/override_webhook.go`, webhook `vnoderoot`, create and update on `talosconfigpatches`) refuses a write when a gated path is set to a value the stored patch does not hold, unless the requester holds the verb on the patch (SubjectAccessReview for `req.UserInfo`). On create, any gated path that is set counts. A write that leaves the gated paths as stored, removes them, or deletes the patch asks nothing, so an operator can edit and delete a patch an admin wrote. A stored patch still in the deprecated `spec.documents` is compared through the same conversion the migration uses, so migrating it asks nothing. The finalizer rule of the override webhook for patches is unchanged. The controller and the namespace and garbage collectors stay exempt; the controller never creates patches.
+
+### 3. Who holds it
+
+`ichor-admin` only: `config/rbac/ichor_admin_role.yaml` and `dist/chart/templates/rbac/ichor-user-roles.yaml` (`dist/chart/user_roles_test.go` compares them and checks that viewer and operator lack it). `ichor init`, `ichor adopt` and the patches they write run as the admin who started them; the installer's migration of `spec.documents` writes what is already stored. To delegate the right, bind a ClusterRole with the verb.
+
+### 4. UI and CLI
+
+The refusal comes from the webhook as a Forbidden error that names the paths and the verb; the UI patch editor shows it in its save error and the CLI prints it. Neither needed a change.
+
+## Alternatives rejected
+
+- **Gate the whole `talosconfigpatches` kind to admin.** Routine node settings would need an admin for no gain.
+- **An allow-list of operator-writable fields.** Every new Talos field would be unwritable until someone adds it, and a miss would be an outage rather than an exposure; the gated list is guarded by the type-walk test instead.
+- **A deny list in the TalosConfigPatch validator.** It cannot see who the requester is.
+
+## Consequences
+
+- An operator can no longer write static pods, inline manifests, extra manifests, control-plane arguments and the other fields above, by any route. A custom role that edits patches and used them needs the new verb too.
+- A patch an admin wrote stays editable and deletable by an operator in every other field.
+
+## Risks
+
+- A field Talos adds later that runs code is not in the list until someone adds it; the table is the one place to extend.
+- The sysctl exception above is a judgment, not a proof.

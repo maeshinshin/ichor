@@ -4,7 +4,7 @@ sidebar_order: 4
 
 # Create users and roles
 
-![viewer reads; operator adds editing and routine operations; admin adds deletes, users, sign-in, Cilium values and destructive operations. Each role is the group ichor:NAME.](../../images/users-roles.light.drawio.svg)
+![viewer reads; operator adds editing and routine operations; admin adds deletes, users, sign-in, Cilium values, node-root patch fields (static pods, inline manifests) and destructive operations. Each role is the group ichor:NAME.](../../images/users-roles.light.drawio.svg)
 
 *Each role includes the one before it; two rules keep the roles from being worn away.*
 

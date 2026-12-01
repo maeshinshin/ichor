@@ -24,6 +24,9 @@ import (
 
 	mmeta "github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	yaml "go.yaml.in/yaml/v4"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	auditv1 "k8s.io/apiserver/pkg/apis/audit/v1"
+	kubeletv1 "k8s.io/kubelet/config/v1"
 )
 
 // This file is the substitution table: the handful of
@@ -97,9 +100,40 @@ func argValueFromMachinery(v mmeta.ArgValue) ([]string, error) {
 // shape every upstream schema here (Kubernetes, OCI, kubelet) already
 // commits to.
 func mirrorToMachineryUnstructured[T any](v T) (mmeta.Unstructured, error) {
+	// kube-apiserver and the kubelet load these two as files and refuse one without its apiVersion and kind, which
+	// the JSON round trip below would leave empty; the two types are the only embedded TypeMeta ones in the mirror.
+	switch p := any(&v).(type) {
+	case *auditv1.Policy:
+		if err := defaultTypeMeta(&p.TypeMeta, "audit.k8s.io/v1", "Policy"); err != nil {
+			return mmeta.Unstructured{}, err
+		}
+	case *kubeletv1.CredentialProviderConfig:
+		if err := defaultTypeMeta(&p.TypeMeta, "kubelet.config.k8s.io/v1", "CredentialProviderConfig"); err != nil {
+			return mmeta.Unstructured{}, err
+		}
+	}
+
 	obj, err := jsonConvert[map[string]any](v)
 
 	return mmeta.Unstructured{Object: obj}, err
+}
+
+// defaultTypeMeta fills an empty apiVersion and kind and refuses one that names another type.
+func defaultTypeMeta(tm *metav1.TypeMeta, apiVersion, kind string) error {
+	if tm.APIVersion == "" {
+		tm.APIVersion = apiVersion
+	}
+
+	if tm.Kind == "" {
+		tm.Kind = kind
+	}
+
+	if tm.APIVersion != apiVersion || tm.Kind != kind {
+		return fmt.Errorf("apiVersion %q and kind %q must be %q and %q, or left unset",
+			tm.APIVersion, tm.Kind, apiVersion, kind)
+	}
+
+	return nil
 }
 
 // machineryToMirrorUnstructured is mirrorToMachineryUnstructured's inverse.

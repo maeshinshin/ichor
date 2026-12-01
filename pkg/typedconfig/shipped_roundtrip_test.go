@@ -30,6 +30,9 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	mmeta "github.com/siderolabs/talos/pkg/machinery/config/types/meta"
 	yaml "go.yaml.in/yaml/v4"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	auditv1 "k8s.io/apiserver/pkg/apis/audit/v1"
+	kubeletv1 "k8s.io/kubelet/config/v1"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/pkg/typedconfig"
@@ -329,6 +332,14 @@ func (f *filler) fillUnstructured(v reflect.Value, r reflect.Type) {
 
 	x := reflect.New(r).Elem()
 	f.fillJSON(x, 0)
+
+	// These two refuse an apiVersion and kind that name another type (defaultTypeMeta), so they get their own.
+	switch p := x.Addr().Interface().(type) {
+	case *auditv1.Policy:
+		p.TypeMeta = metav1.TypeMeta{APIVersion: "audit.k8s.io/v1", Kind: "Policy"}
+	case *kubeletv1.CredentialProviderConfig:
+		p.TypeMeta = metav1.TypeMeta{APIVersion: "kubelet.config.k8s.io/v1", Kind: "CredentialProviderConfig"}
+	}
 
 	data, err := json.Marshal(x.Interface())
 	if err != nil {

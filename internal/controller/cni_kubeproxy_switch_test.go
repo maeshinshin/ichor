@@ -217,8 +217,9 @@ func nodeConfig(cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachi
 	return rendered
 }
 
-func ageCondition(op *ichorv1alpha1.TalosOperation, condType string, by time.Duration) {
-	cond := apimeta.FindStatusCondition(op.Status.Conditions, condType)
+func ageCondition(op *ichorv1alpha1.TalosOperation) {
+	by := 2 * kubeProxyVerifyTimeout
+	cond := apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)
 	Expect(cond).NotTo(BeNil())
 	cond.LastTransitionTime = metav1.NewTime(time.Now().Add(-by))
 }
@@ -507,7 +508,7 @@ var _ = Describe("cniKubeProxyAdvancer", func() {
 		Expect(fake.applyCalls).To(BeEmpty())
 		Expect(apimeta.IsStatusConditionTrue(op.Status.Conditions, conditionVerifyingNewSide)).To(BeTrue())
 
-		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		ageCondition(op)
 
 		_, err = adv.Advance(ctx, cluster, cp, op)
 		Expect(err).To(HaveOccurred())
@@ -526,7 +527,7 @@ var _ = Describe("cniKubeProxyAdvancer", func() {
 		_, err := adv.Advance(ctx, cluster, cp, op)
 		Expect(err).NotTo(HaveOccurred())
 
-		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		ageCondition(op)
 
 		_, err = adv.Advance(ctx, cluster, cp, op)
 		Expect(err).To(MatchError(ContainSubstring("timed out")))
@@ -547,14 +548,14 @@ var _ = Describe("cniKubeProxyAdvancer", func() {
 	It("TestCNIPauseClearsARunningVerifyClock: a resume starts a new window, a VerifyTimedOut mark stays", func() {
 		op := &ichorv1alpha1.TalosOperation{Spec: ichorv1alpha1.TalosOperationSpec{Kind: ichorv1alpha1.TalosOperationKindCNI}}
 		Expect(waitOn(op, reasonNewSideNotReady, "x")).To(Succeed())
-		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		ageCondition(op)
 
 		r := &TalosOperationReconciler{}
 		Expect(r.clearWaitClocks(ctx, op)).To(Succeed())
 		Expect(apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)).To(BeNil())
 
 		Expect(waitOn(op, reasonNewSideNotReady, "x")).To(Succeed())
-		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		ageCondition(op)
 		Expect(waitOn(op, reasonNewSideNotReady, "x")).NotTo(Succeed())
 		Expect(r.clearWaitClocks(ctx, op)).To(Succeed())
 		Expect(apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide).Reason).To(Equal(reasonVerifyTimedOut))
@@ -571,7 +572,7 @@ var _ = Describe("cniKubeProxyAdvancer", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide).Reason).To(Equal(reasonCiliumNotSwitched))
 
-		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		ageCondition(op)
 		finishCNIJob(cluster)
 
 		_, err = adv.Advance(ctx, cluster, cp, op)
@@ -622,7 +623,7 @@ var _ = Describe("cniKubeProxyAdvancer", func() {
 		_, err := adv.Advance(ctx, cluster, cp, op)
 		Expect(err).NotTo(HaveOccurred())
 
-		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		ageCondition(op)
 
 		_, err = adv.Advance(ctx, cluster, cp, op)
 		Expect(err).To(HaveOccurred())

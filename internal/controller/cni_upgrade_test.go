@@ -303,7 +303,7 @@ var _ = Describe("Cilium chart upgrade", func() {
 			_, err := adv.Advance(ctx, cluster, nil, op)
 			Expect(err).NotTo(HaveOccurred())
 
-			ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+			ageCondition(op)
 
 			_, err = adv.Advance(ctx, cluster, nil, op)
 			Expect(err).To(MatchError(ContainSubstring("timed out")))

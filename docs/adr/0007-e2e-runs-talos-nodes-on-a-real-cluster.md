@@ -328,6 +328,6 @@ Environment variables an e2e run needs:
 The `talosctl cluster create qemu` path this ADR kept for CI is gone, with its
 workflow (`test-e2e.yml`) and the `setup-test-e2e` and `cleanup-test-e2e` make
 targets. It could not meet the harness prerequisites (`test-e2e-prereqs`
-requires `ICHOR_E2E_KUBE_CONTEXT`, the KubeVirt and CDI CRDs and the `ichor-e2e`
+requires `ICHOR_E2E_KUBE_CONTEXT`, the KubeVirt and CDI CRDs and the `<e2e-namespace>`
 namespace, none of which that path provided) and it never ran. Hardware e2e uses
 the KubeVirt lab; there is one harness.

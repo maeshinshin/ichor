@@ -124,6 +124,27 @@ webhooks:
       namespace: system
       path: /validate-ichor-maesh-dev-v1alpha1-override
   failurePolicy: Fail
+  name: vnoderoot-v1alpha1.kb.io
+  rules:
+  - apiGroups:
+    - ichor.maesh.dev
+    apiVersions:
+    - v1alpha1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - talosconfigpatches
+  sideEffects: None
+  timeoutSeconds: 5
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
+      path: /validate-ichor-maesh-dev-v1alpha1-override
+  failurePolicy: Fail
   name: voverride-v1alpha1.kb.io
   rules:
   - apiGroups:
@@ -134,7 +155,6 @@ webhooks:
     - UPDATE
     resources:
     - talosmachines
-    - talosconfigpatches
   sideEffects: None
   timeoutSeconds: 5
 - admissionReviewVersions:

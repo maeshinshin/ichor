@@ -1,7 +1,8 @@
 {{- if .Values.webhook.enabled }}
 {{- /* name (without -v1alpha1.kb.io), handler path suffix, operations, resources */}}
 {{- $hooks := list
-  (dict "name" "voverride" "path" "override" "ops" (list "UPDATE") "res" (list "talosmachines" "talosconfigpatches"))
+  (dict "name" "voverride" "path" "override" "ops" (list "UPDATE") "res" (list "talosmachines"))
+  (dict "name" "vnoderoot" "path" "override" "ops" (list "CREATE" "UPDATE") "res" (list "talosconfigpatches"))
   (dict "name" "voverrideop" "path" "override" "ops" (list "CREATE" "UPDATE") "res" (list "talosoperations"))
   (dict "name" "vsecretrefs" "path" "override" "ops" (list "CREATE" "UPDATE") "res" (list "talosetcdbackups"))
   (dict "name" "vauthentication" "path" "override" "ops" (list "CREATE" "UPDATE") "res" (list "talosclusters"))

@@ -484,6 +484,8 @@ func checkWebhookInvariants(t *testing.T, release string, docs []map[string]any)
 				// delete of a tracked cluster.
 				"vauthentication-v1alpha1.kb.io": {opCreate, opUpdate},
 				"vsecretrefs-v1alpha1.kb.io":     {opCreate, opUpdate},
+				// Node-root fields of a patch are gated on create too (ADR 0176).
+				"vnoderoot-v1alpha1.kb.io": {opCreate, opUpdate},
 			}[name]
 			if !reflect.DeepEqual(ops, want) {
 				t.Errorf("webhook %q: expected operations %v; got %v",

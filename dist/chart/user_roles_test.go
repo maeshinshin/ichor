@@ -111,6 +111,7 @@ func TestBuiltinUserRoles(t *testing.T) {
 		{ichorGroup, "talosclusters/authentication", verbUpdate, ""},
 		{ichorGroup, "talosclusters/cilium-values", verbUpdate, ""},
 		{ichorGroup, "talosclusters/secret-references", verbUpdate, ""},
+		{ichorGroup, "talosconfigpatches/node-root-fields", verbUpdate, ""},
 		{ichorGroup, "talosetcdbackups/secret-references", verbUpdate, ""},
 		{ichorGroup, "ichorusers/password", verbUpdate, ""},
 		{ichorGroup, resClusters, verbOverride, ""},

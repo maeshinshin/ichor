@@ -222,6 +222,7 @@ rules:
   - ichorusers/password
   - talosclusters/authentication
   - talosclusters/cilium-values
+  - talosclusters/registries
   - talosclusters/secret-references
   - talosconfigpatches/node-root-fields
   - talosetcdbackups/secret-references

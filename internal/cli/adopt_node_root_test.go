@@ -52,3 +52,40 @@ func TestAdoptRefusesNodeRootPatchFieldsWithoutTheRight(t *testing.T) {
 		t.Errorf("a static pod with the right: %v", err)
 	}
 }
+
+func TestCheckRegistriesRight(t *testing.T) {
+	scheme, err := cliScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withRight := func(allowed bool) client.Client {
+		return fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
+				if s, ok := obj.(*authzv1.SelfSubjectAccessReview); ok {
+					s.Status.Allowed = allowed
+				}
+
+				return nil
+			},
+		}).Build()
+	}
+
+	plain := &ichorv1alpha1.TalosCluster{}
+	mirrored := &ichorv1alpha1.TalosCluster{Spec: ichorv1alpha1.TalosClusterSpec{
+		Registries: []ichorv1alpha1.TalosClusterRegistry{{Host: "docker.io", Endpoints: []string{"https://m.example"}}},
+	}}
+	ctx := context.Background()
+
+	if err := checkRegistriesRight(ctx, withRight(false), plain); err != nil {
+		t.Errorf("no mirrors needs no right: %v", err)
+	}
+
+	if err := checkRegistriesRight(ctx, withRight(false), mirrored); err == nil {
+		t.Error("mirrors without the right were admitted")
+	}
+
+	if err := checkRegistriesRight(ctx, withRight(true), mirrored); err != nil {
+		t.Errorf("mirrors with the right: %v", err)
+	}
+}

@@ -99,7 +99,7 @@ func classAFlowOf(t *testing.T, talosVersion string, live map[string][]byte, mem
 
 	env := newFlowEnv(t, cniCilium, nil)
 	env.live = live
-	env.k8s = fake.NewClientBuilder().WithScheme(newTestScheme(t)).Build()
+	env.k8s = reviewAs(true, fake.NewClientBuilder().WithScheme(newTestScheme(t)).Build())
 
 	provider, err := configloader.NewFromBytes(live[members[0].Addresses[0]])
 	if err != nil {

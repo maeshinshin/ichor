@@ -57,6 +57,9 @@ flows:
 - name: change the Cilium Helm values (ichor apply cni-values, the Cilium page)
   role: admin
   needs: [talosclusters update, talosclusters/cilium-values update]
+- name: change the registry mirrors (spec.registries)
+  role: admin
+  needs: [talosclusters update, talosclusters/registries update]
 - name: rotate the CA (ichor rotate ca)
   role: admin
   needs: [talosoperations create, talosoperations/ca-rotation start]

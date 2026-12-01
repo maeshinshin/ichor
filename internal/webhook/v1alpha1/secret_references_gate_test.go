@@ -55,7 +55,7 @@ var _ = Describe("Secret-references gate", func() {
 		bindRole("secref-operator", operator, edit)
 		bindRole("secref-admin", admin, edit, rbacv1.PolicyRule{
 			APIGroups: []string{ichorGroup}, Verbs: []string{SecretReferencesVerb},
-			Resources: []string{"talosclusters/secret-references", "talosetcdbackups/secret-references"},
+			Resources: []string{"talosclusters/secret-references", "talosetcdbackups/secret-references", "talosclusters/registries"},
 		})
 		bindRole("secref-controller", testControllerUser, edit)
 	})

@@ -120,3 +120,10 @@ Three gaps in the gate above, closed with the same verb.
 - `machine.network.extraHostEntries` is gated: it can redirect the host of a plain-HTTP registry mirror, which is why registries are gated.
 
 Residual risk: `machine.network.nameservers` is not gated; a patch can point the node at a resolver it controls, which affects a plain-HTTP registry only (a TLS registry is not affected).
+
+## Amendment 2026-12-01: TalosCluster registries
+
+`TalosCluster.spec.registries` renders the same mirrors onto every node (`pkg/render/registry.go`), and `ichor-operator` holds `update` on `talosclusters`. Only an entry with an `authSecretRef` was judged (`clusterSecretRefChanges`, `talosclusters/secret-references`), so an operator could add an anonymous mirror, or repoint one, and so choose every node's images. `TalosClusterRegistry` has no TLS field, so there is no `insecureSkipVerify` to set; an `http://` endpoint is the equivalent and is covered the same way.
+
+Adding or changing an entry now needs `update` on `talosclusters/registries` (`RegistriesVerb`, `RegistriesSubresource`), held by `ichor-admin` only and asked for by `handleCluster`, on create too. An entry that is not held unchanged by the stored cluster counts as changed; removing an entry, or leaving them all as they were, needs nothing. The controller is exempt as for the other gates, and the impersonated ServiceAccounts never alter registries. `ichor adopt` writes the mirrors it finds on the nodes into a new TalosCluster, so it checks the verb up front (`checkRegistriesRight`) and writes nothing without it; `ichor init` runs as cluster-admin.
+

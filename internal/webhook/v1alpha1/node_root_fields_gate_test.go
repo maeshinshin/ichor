@@ -136,6 +136,20 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 		Expect(asUser(operator).Update(ctx, plain)).To(Succeed())
 	})
 
+	It("refuses an operator the helper sysctls and extraHostEntries, and admits any other sysctl", func() {
+		sys := func(k string) *ichorconfig.Config {
+			return &ichorconfig.Config{Machine: &ichorconfig.Machine{Sysctls: map[string]string{k: "1"}}}
+		}
+
+		Expect(asUser(operator).Create(ctx, mk("nr-core", sys("kernel.core_pattern")))).To(MatchError(ContainSubstring("kernel.core_pattern")))
+		Expect(asUser(operator).Create(ctx, made(mk("nr-fwd", sys("net.ipv4.ip_forward"))))).To(Succeed())
+
+		hosts := &ichorconfig.Config{Machine: &ichorconfig.Machine{Network: &ichorconfig.MachineNetwork{
+			ExtraHostEntries: map[string]*ichorconfig.MachineNetworkExtraHostEntriesEntry{"10.0.0.1": {}},
+		}}}
+		Expect(asUser(operator).Create(ctx, mk("nr-hosts", hosts))).To(MatchError(ContainSubstring("machine.network.extraHostEntries")))
+	})
+
 	// A patch of Ichor v0.2 still in spec.documents holds a static pod already: moving it to spec.config
 	// (ichor migrate patches, the installer) writes nothing new, so an operator may do it.
 	It("admits an operator the migration of a stored spec.documents patch to spec.config", func() {

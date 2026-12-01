@@ -1,6 +1,6 @@
 # 0138. A config patch carries a ResolverConfig document, and the kind allow-list grows by one generated entry per kind
 
-Status: Accepted · Date: 2026-11-10 · Design section: Configuration · Amends: 0101
+Status: Accepted, amended · Date: 2026-11-10 · Design section: Configuration · Amends: 0101
 
 Decided: `TalosConfigPatch.spec.documents[]` accepts `kind: ResolverConfig` (field `resolverConfig`), a typed mirror of Talos's `ResolverConfig` document. A patch that carries one is refused for a machine whose `spec.network.dnsServers` already renders a ResolverConfig. The same recipe, one line in mirrorgen's `roots` plus the generated and marker edits listed below, adds every further kind.
 
@@ -25,3 +25,7 @@ A Talos v1.13.1 cluster could not be adopted: `ichor adopt --plan` blocked every
 ## Risks
 
 Every kind adds its schema to the TalosConfigPatch CRD and to the TalosCluster CRD that embeds patches (ResolverConfig: about 6 kB each), toward the 1.5 MB etcd object limit.
+
+## Amendment, 2026-12-01: etcd advertisedSubnets has the same two writers
+
+A static control plane renders `cluster.etcd.advertisedSubnets` from `spec.network.addresses` (ADR 0092, 2026-11-22 amendment) and the field has no replace merge, so a patch value was appended. A patch that sets it for such a machine is refused like a ResolverConfig: set the subnets in one place. A DHCP machine and a worker take the patch alone.

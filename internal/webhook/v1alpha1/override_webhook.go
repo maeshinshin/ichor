@@ -454,6 +454,16 @@ func (h *OverrideHandler) handleCluster(ctx context.Context, req admission.Reque
 		return *resp
 	}
 
+	if registriesLoosened(&old, &updated) {
+		if r := h.require(ctx, req, ichorv1alpha1.RegistriesVerb, "talosclusters", ichorv1alpha1.RegistriesSubresource, req.Name,
+			fmt.Sprintf("adding or changing a spec.registries entry needs the %q verb on talosclusters/%s (ichor-admin holds it): "+
+				"a mirror endpoint decides which image every node pulls", ichorv1alpha1.RegistriesVerb, ichorv1alpha1.RegistriesSubresource)); r != nil {
+			return *r
+		}
+
+		overridelog.Info("spec.registries changed", "user", req.UserInfo.Username, "cluster", req.Name)
+	}
+
 	if ciliumValuesChanged(&old, &updated) {
 		if r := h.require(ctx, req, ichorv1alpha1.CiliumValuesVerb, "talosclusters", ichorv1alpha1.CiliumValuesSubresource, req.Name,
 			fmt.Sprintf("changing spec.cni.cilium.values needs the %q verb on talosclusters/%s (ichor-admin holds it): "+
@@ -498,6 +508,24 @@ const (
 	SecretReferencesVerb        = "update"
 	SecretReferencesSubresource = "secret-references"
 )
+
+// registriesLoosened reports whether updated has a spec.registries entry that old does not hold unchanged
+// (everything on create). Dropping an entry, or just its authSecretRef, is not listed.
+func registriesLoosened(old, updated *ichorv1alpha1.TalosCluster) bool {
+	for _, n := range updated.Spec.Registries {
+		if !slices.ContainsFunc(old.Spec.Registries, func(o ichorv1alpha1.TalosClusterRegistry) bool {
+			if n.AuthSecretRef == nil {
+				o.AuthSecretRef = nil
+			}
+
+			return reflect.DeepEqual(o, n)
+		}) {
+			return true
+		}
+	}
+
+	return false
+}
 
 // clusterSecretRefChanges lists the Secret references updated sets or changes relative to old
 // (the zero value on create). A reference that is removed, or kept as it was, is not listed.

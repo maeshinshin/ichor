@@ -344,7 +344,7 @@ func checkRegisterTarget(ctx context.Context, c client.Client, namespace, name, 
 	}
 
 	ssar := &authzv1.SelfSubjectAccessReview{Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
-		Namespace: namespace, Verb: "update", Group: ichorv1alpha1.GroupVersion.Group, Resource: "talosclusters", Name: name,
+		Namespace: namespace, Verb: "update", Group: ichorv1alpha1.GroupVersion.Group, Resource: resourceTalosClusters, Name: name,
 	}}}
 	if err := c.Create(ctx, ssar); err != nil {
 		return fmt.Errorf("checking the right to update TalosCluster %s/%s: %w", namespace, name, err)

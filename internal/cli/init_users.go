@@ -241,7 +241,7 @@ func setClusterAuthentication(
 func checkAuthenticationAccess(ctx context.Context, k client.Client, ns string) error {
 	ssar := &authzv1.SelfSubjectAccessReview{Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
 		Namespace: ns, Verb: "update", Group: ichorv1alpha1.GroupVersion.Group,
-		Resource: "talosclusters", Subresource: "authentication",
+		Resource: resourceTalosClusters, Subresource: "authentication",
 	}}}
 	if err := k.Create(ctx, ssar); err != nil {
 		return fmt.Errorf("sign-in: checking the right to set spec.authentication: %w", err)

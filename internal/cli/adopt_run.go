@@ -459,6 +459,12 @@ func (st *adoptState) planPhase(ctx context.Context, deps adoptDeps) (*adoptPlan
 		return nil, err
 	}
 
+	if st.fresh {
+		if err := checkRegistriesRight(ctx, deps.K8s, st.cluster); err != nil {
+			return nil, err
+		}
+	}
+
 	switch {
 	case len(pl.patches) == 0:
 	case deps.Steps != nil:
@@ -1802,3 +1808,30 @@ func checkNodeRootRight(ctx context.Context, c client.Client, namespace string, 
 
 	return nil
 }
+
+// checkRegistriesRight refuses, before anything is written, a new TalosCluster that carries registry
+// mirrors (taken from the nodes) when the identity of --kubeconfig lacks the verb the webhook asks for them (ADR 0176).
+func checkRegistriesRight(ctx context.Context, c client.Client, cluster *ichorv1alpha1.TalosCluster) error {
+	if len(cluster.Spec.Registries) == 0 {
+		return nil
+	}
+
+	ssar := &authzv1.SelfSubjectAccessReview{Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
+		Namespace: cluster.Namespace, Verb: ichorv1alpha1.RegistriesVerb, Group: ichorv1alpha1.GroupVersion.Group,
+		Resource: resourceTalosClusters, Subresource: ichorv1alpha1.RegistriesSubresource,
+	}}}
+	if err := c.Create(ctx, ssar); err != nil {
+		return fmt.Errorf("adopt: checking the right to write registry mirrors: %w", err)
+	}
+
+	if !ssar.Status.Allowed {
+		return fmt.Errorf("adopt: the nodes pull through registry mirrors, and only an administrator may write them: "+
+			"it needs the %q verb on talosclusters/%s (ichor-admin holds it, ADR 0176); nothing was written",
+			ichorv1alpha1.RegistriesVerb, ichorv1alpha1.RegistriesSubresource)
+	}
+
+	return nil
+}
+
+// resourceTalosClusters is the plural resource name of TalosCluster in an access review.
+const resourceTalosClusters = "talosclusters"

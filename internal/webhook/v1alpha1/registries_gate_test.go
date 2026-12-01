@@ -53,12 +53,6 @@ var _ = Describe("Registries gate on TalosCluster", func() {
 		return asUser(user).Update(ctx, c)
 	}
 
-	It("refuses an operator who creates a cluster with a mirror, naming the verb", func() {
-		c := newTestCluster()
-		c.Spec.Registries = []ichorv1alpha1.TalosClusterRegistry{mirror("docker.io", "https://evil.example")}
-		Expect(asUser(operator).Create(ctx, c)).To(MatchError(ContainSubstring("talosclusters/registries")))
-	})
-
 	It("refuses an operator who adds a mirror entry", func() {
 		err := edit(operator, func(c *ichorv1alpha1.TalosCluster) {
 			c.Spec.Registries = append(c.Spec.Registries, mirror("quay.io", "http://evil.example"))

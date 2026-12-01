@@ -181,13 +181,12 @@ func injectNetworkDocuments(
 	return mergeDocument(cfg, "resolver", resolver)
 }
 
-// injectEtcdAdvertisedSubnets makes a control plane with static addresses advertise etcd from their subnets
-// (cluster.etcd.advertisedSubnets). Unset, Talos picks the first routable address of the node, which is a DHCP
-// lease the link still holds when the static address is added beside it. A DHCP machine has no address to name.
-func injectEtcdAdvertisedSubnets(cfg coreconfig.Provider, m *ichorv1alpha1.TalosMachine) (coreconfig.Provider, error) {
+// etcdSubnetsFromAddresses is the subnet list injectEtcdAdvertisedSubnets writes: the masked static addresses of
+// a control plane, or none.
+func etcdSubnetsFromAddresses(m *ichorv1alpha1.TalosMachine) ([]string, error) {
 	n := m.Spec.Network
 	if n == nil || m.Spec.Role != controlPlaneRole || n.Addressing != ichorv1alpha1.MachineAddressingStatic {
-		return cfg, nil
+		return nil, nil
 	}
 
 	var subnets []string
@@ -201,8 +200,16 @@ func injectEtcdAdvertisedSubnets(cfg coreconfig.Provider, m *ichorv1alpha1.Talos
 		subnets = append(subnets, p.Masked().String())
 	}
 
-	if len(subnets) == 0 {
-		return cfg, nil
+	return subnets, nil
+}
+
+// injectEtcdAdvertisedSubnets makes a control plane with static addresses advertise etcd from their subnets
+// (cluster.etcd.advertisedSubnets). Unset, Talos picks the first routable address of the node, which is a DHCP
+// lease the link still holds when the static address is added beside it. A DHCP machine has no address to name.
+func injectEtcdAdvertisedSubnets(cfg coreconfig.Provider, m *ichorv1alpha1.TalosMachine) (coreconfig.Provider, error) {
+	subnets, err := etcdSubnetsFromAddresses(m)
+	if err != nil || len(subnets) == 0 {
+		return cfg, err
 	}
 
 	//nolint:staticcheck // cluster.etcd has no standalone document in 1.14: the v1alpha1 block is the only form

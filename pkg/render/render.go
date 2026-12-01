@@ -554,6 +554,29 @@ func refuseResolverConflict(m *ichorv1alpha1.TalosMachine, ordered []*ichorv1alp
 	return nil
 }
 
+// refuseEtcdSubnetConflict refuses a static control plane whose spec.network.addresses render
+// cluster.etcd.advertisedSubnets while a selected patch sets that list too: the list has no replace merge, so the
+// patch's subnet would be appended to Ichor's. Same two-writer rule as refuseResolverConflict (ADR 0138).
+func refuseEtcdSubnetConflict(m *ichorv1alpha1.TalosMachine, ordered []*ichorv1alpha1.TalosConfigPatch) error {
+	if subnets, err := etcdSubnetsFromAddresses(m); err != nil || len(subnets) == 0 {
+		return err
+	}
+
+	for _, p := range ordered {
+		if slices.ContainsFunc(patchDocuments(p), func(d ichorv1alpha1.TalosConfigPatchDocument) bool {
+			c := d.Config
+
+			return d.Kind == "Config" && c != nil && c.ClusterConfig != nil && c.ClusterConfig.EtcdConfig != nil &&
+				len(c.ClusterConfig.EtcdConfig.EtcdAdvertisedSubnets) > 0
+		}) {
+			return fmt.Errorf("render: patch %q sets cluster.etcd.advertisedSubnets but machine %q has static "+
+				"spec.network.addresses, which render it; set the subnets in one place", p.Name, m.Name)
+		}
+	}
+
+	return nil
+}
+
 // applyPatches merges each patch's documents onto cfg in the given order,
 // one patch at a time, so that a later patch's non-zero fields win over an
 // earlier one's (Configuration reconcile step 2).
@@ -562,6 +585,10 @@ func applyPatches(
 	ordered []*ichorv1alpha1.TalosConfigPatch,
 ) (coreconfig.Provider, error) {
 	if err := refuseResolverConflict(m, ordered); err != nil {
+		return nil, err
+	}
+
+	if err := refuseEtcdSubnetConflict(m, ordered); err != nil {
 		return nil, err
 	}
 

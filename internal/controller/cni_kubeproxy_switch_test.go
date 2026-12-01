@@ -515,6 +515,74 @@ var _ = Describe("cniKubeProxyAdvancer", func() {
 		Expect(fake.applyCalls).To(BeEmpty())
 	})
 
+	It("TestCNIVerifyRetryGetsFreshWindow: a retry after the timeout starts a new clock", func() {
+		newCilium("true", false)
+
+		cluster := cniSwitchCluster(modeReplaced)
+		finishCNIJob(cluster)
+		cp, _, adv := switchRig(cluster, "kp-retry", modeEnabled, &fakeKubeProxyAdmin{})
+
+		op := &ichorv1alpha1.TalosOperation{}
+		_, err := adv.Advance(ctx, cluster, cp, op)
+		Expect(err).NotTo(HaveOccurred())
+
+		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+
+		_, err = adv.Advance(ctx, cluster, cp, op)
+		Expect(err).To(MatchError(ContainSubstring("timed out")))
+
+		cond := apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)
+		Expect(cond).NotTo(BeNil())
+		Expect(cond.Status).To(Equal(metav1.ConditionFalse))
+		Expect(cond.Reason).To(Equal(reasonVerifyTimedOut))
+
+		_, err = adv.Advance(ctx, cluster, cp, op)
+		Expect(err).NotTo(HaveOccurred())
+
+		cond = apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)
+		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
+		Expect(time.Since(cond.LastTransitionTime.Time)).To(BeNumerically("<", time.Minute))
+	})
+
+	It("TestCNIPauseClearsARunningVerifyClock: a resume starts a new window, a VerifyTimedOut mark stays", func() {
+		op := &ichorv1alpha1.TalosOperation{Spec: ichorv1alpha1.TalosOperationSpec{Kind: ichorv1alpha1.TalosOperationKindCNI}}
+		Expect(waitOn(op, reasonNewSideNotReady, "x")).To(Succeed())
+		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+
+		r := &TalosOperationReconciler{}
+		Expect(r.clearWaitClocks(ctx, op)).To(Succeed())
+		Expect(apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)).To(BeNil())
+
+		Expect(waitOn(op, reasonNewSideNotReady, "x")).To(Succeed())
+		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		Expect(waitOn(op, reasonNewSideNotReady, "x")).NotTo(Succeed())
+		Expect(r.clearWaitClocks(ctx, op)).To(Succeed())
+		Expect(apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide).Reason).To(Equal(reasonVerifyTimedOut))
+	})
+
+	It("TestCNIVerifyJobWaitDoesNotCountAgainstTheRollout: each wait has its own window", func() {
+		newCilium("true", false)
+
+		cluster := cniSwitchCluster(modeReplaced)
+		cp, _, adv := switchRig(cluster, "kp-own", modeEnabled, &fakeKubeProxyAdmin{})
+
+		op := &ichorv1alpha1.TalosOperation{}
+		_, err := adv.Advance(ctx, cluster, cp, op)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide).Reason).To(Equal(reasonCiliumNotSwitched))
+
+		ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+		finishCNIJob(cluster)
+
+		_, err = adv.Advance(ctx, cluster, cp, op)
+		Expect(err).NotTo(HaveOccurred())
+
+		cond := apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)
+		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
+		Expect(cond.Reason).To(Equal(reasonNewSideNotReady))
+		Expect(time.Since(cond.LastTransitionTime.Time)).To(BeNumerically("<", time.Minute))
+	})
+
 	It("TestKubeProxySwitchWaitsUntilAgentsRunTheNewConfig: an OnDelete DaemonSet with old pods is not rolled out, a fully updated one is", func() {
 		newCilium("true", true)
 		onDeleteCiliumWithOldPods()

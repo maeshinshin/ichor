@@ -219,5 +219,7 @@ func (a *cniKubeProxyAdvancer) upgradeChart(
 			"the Cilium Helm Job finished but the release is %q at chart %q, not deployed at %s yet", rel.Status, rel.ChartVersion, target))
 	}
 
+	clearWaitOn(op, reasonCiliumNotSwitched) // the release is at the target: the rollout wait gets its own window
+
 	return a.ciliumRunsNewConfig(ctx, op)
 }

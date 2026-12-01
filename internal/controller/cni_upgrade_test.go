@@ -292,6 +292,30 @@ var _ = Describe("Cilium chart upgrade", func() {
 			Expect(held).To(BeFalse())
 		})
 
+		It("TestCNIUpgradeRetryAfterTimeoutGetsFreshWindow: a retried rollout wait starts a new clock", func() {
+			helmReleaseAt(1, "deployed", cilium.ChartVersion, effectiveValues(cluster))
+			setReady(false)
+			start(cilium.ChartVersion)
+			op = fetchOperation(op)
+
+			adv := &cniKubeProxyAdvancer{Client: k8sClient, Reader: k8sClient, ControllerNamespace: testIchorNamespace, Images: &fakeInstallerImages{digest: testInstallerDigest}}
+
+			_, err := adv.Advance(ctx, cluster, nil, op)
+			Expect(err).NotTo(HaveOccurred())
+
+			ageCondition(op, conditionVerifyingNewSide, 2*kubeProxyVerifyTimeout)
+
+			_, err = adv.Advance(ctx, cluster, nil, op)
+			Expect(err).To(MatchError(ContainSubstring("timed out")))
+
+			_, err = adv.Advance(ctx, cluster, nil, op)
+			Expect(err).NotTo(HaveOccurred())
+
+			cond := apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide)
+			Expect(cond.Status).To(Equal(metav1.ConditionTrue))
+			Expect(time.Since(cond.LastTransitionTime.Time)).To(BeNumerically("<", time.Minute))
+		})
+
 		It("waits while an OnDelete DaemonSet has agents on the old template, names the restart, then completes", func() {
 			onDeleteCiliumWithOldPods()
 			helmReleaseAt(1, "deployed", cilium.ChartVersion, effectiveValues(cluster))

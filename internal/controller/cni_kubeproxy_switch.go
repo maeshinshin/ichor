@@ -65,6 +65,8 @@ const (
 	reasonCiliumNoRelease   = "CiliumNoRelease"
 	reasonNewSideNotReady   = "NewSideNotReady"
 	reasonSideVerified      = "Verified"
+	// reasonVerifyTimedOut is the False the clock takes when its window ran out; the next wait starts a new one.
+	reasonVerifyTimedOut = "VerifyTimedOut"
 
 	// kubeProxyVerifyTimeout bounds each automatic wait (a rollout, the DaemonSet appearing).
 	kubeProxyVerifyTimeout = 30 * time.Minute
@@ -561,6 +563,8 @@ func (a *cniKubeProxyAdvancer) runCiliumJob(
 		return false, waitOn(op, reasonCiliumNotSwitched, running)
 	}
 
+	clearWaitOn(op, reasonCiliumNotSwitched) // the Job wait is over: the checks after it get their own window
+
 	return true, nil
 }
 
@@ -603,7 +607,13 @@ func waitOn(op *ichorv1alpha1.TalosOperation, reason, message string) error {
 
 	if cond := apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide); cond != nil &&
 		cond.Status == metav1.ConditionTrue && time.Since(cond.LastTransitionTime.Time) > kubeProxyVerifyTimeout {
-		return fmt.Errorf("timed out after %s waiting for the new kube-proxy side: %s", kubeProxyVerifyTimeout, message)
+		msg := fmt.Sprintf("timed out after %s waiting for the new kube-proxy side: %s", kubeProxyVerifyTimeout, message)
+		// False ends this window: a retry's next wait starts a new clock, as in the Talos and Kubernetes upgrades.
+		apimeta.SetStatusCondition(&op.Status.Conditions, metav1.Condition{
+			Type: conditionVerifyingNewSide, Status: metav1.ConditionFalse, Reason: reasonVerifyTimedOut, Message: msg,
+		})
+
+		return errors.New(msg)
 	}
 
 	apimeta.SetStatusCondition(&op.Status.Conditions, metav1.Condition{
@@ -611,6 +621,15 @@ func waitOn(op *ichorv1alpha1.TalosOperation, reason, message string) error {
 	})
 
 	return nil
+}
+
+// clearWaitOn ends the clock only if it runs for reason: the wait that follows is a different one and starts a new
+// window, while a later pass of an unfinished wait (another reason) keeps its own.
+func clearWaitOn(op *ichorv1alpha1.TalosOperation, reason string) {
+	if op != nil && apimeta.IsStatusConditionTrue(op.Status.Conditions, conditionVerifyingNewSide) &&
+		apimeta.FindStatusCondition(op.Status.Conditions, conditionVerifyingNewSide).Reason == reason {
+		clearWait(op)
+	}
 }
 
 // clearWait ends the verification clock.

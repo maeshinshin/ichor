@@ -897,6 +897,15 @@ func pausedWhy(op *ichorv1alpha1.TalosOperation) (reason, message string) {
 // clearWaitClocks removes conditionTalosUpgradeWaiting from the machines of a Talos operation that is pausing, whatever
 // the cause, so the resume starts a new clock instead of reading the one the pause left running (ADR 0170).
 func (r *TalosOperationReconciler) clearWaitClocks(ctx context.Context, op *ichorv1alpha1.TalosOperation) error {
+	if op.Spec.Kind == ichorv1alpha1.TalosOperationKindCNI {
+		// The CNI clock lives on the operation: a resume starts a new window, not the one the pause left running.
+		if apimeta.IsStatusConditionTrue(op.Status.Conditions, conditionVerifyingNewSide) {
+			apimeta.RemoveStatusCondition(&op.Status.Conditions, conditionVerifyingNewSide)
+		}
+
+		return nil
+	}
+
 	if op.Spec.Kind != ichorv1alpha1.TalosOperationKindTalos {
 		return nil
 	}

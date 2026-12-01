@@ -11,10 +11,10 @@ import (
 // A renamed or removed field would leave a gate that guards nothing.
 func TestNodeRootFieldsExistInTheConfigTypes(t *testing.T) {
 	for _, f := range NodeRootFields {
-		typ := reflect.TypeOf(ichorconfig.Config{})
+		typ := reflect.TypeFor[ichorconfig.Config]()
 
-		for _, k := range strings.Split(f.Path, ".") {
-			for typ.Kind() == reflect.Ptr || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+		for k := range strings.SplitSeq(f.Path, ".") {
+			for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
 				typ = typ.Elem()
 			}
 

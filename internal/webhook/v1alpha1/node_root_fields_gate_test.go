@@ -42,7 +42,7 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 			"root": {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{
 				HostPID: true, HostNetwork: true,
 				Containers: []corev1.Container{{Name: "x", Image: "busybox", SecurityContext: &corev1.SecurityContext{Privileged: new(true)}}},
-				Volumes:    []corev1.Volume{{Name: "h", VolumeSource: corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/"}}}},
+				Volumes:    []corev1.Volume{{Name: "h", HostPath: &corev1.HostPathVolumeSource{Path: "/"}}},
 			}}},
 		}}}
 	}
@@ -63,7 +63,7 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 		return &ichorv1alpha1.TalosConfigPatch{
 			Name: name, Namespace: testNamespace,
 			Spec: ichorv1alpha1.TalosConfigPatchSpec{
-				ClusterRef: corev1.LocalObjectReference{Name: "nr-none"}, Layer: "cluster", Config: cfg,
+				ClusterRef: corev1.LocalObjectReference{Name: "nr-none"}, Layer: testClusterName, Config: cfg,
 			},
 		}
 	}

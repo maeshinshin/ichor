@@ -32,6 +32,8 @@ const (
 	NodeRootFieldsSubresource = "node-root-fields"
 )
 
+// +kubebuilder:object:generate=false
+
 // NodeRootField is a path in spec.config (JSON names, dot separated) whose value lets its writer run code
 // on a node, read or write the node's host paths, or touch the cluster's PKI or its control-plane processes.
 type NodeRootField struct {
@@ -124,7 +126,7 @@ func configTree(c *ichorconfig.Config) map[string]any {
 func configField(tree map[string]any, path string) any {
 	var cur any = tree
 
-	for _, k := range strings.Split(path, ".") {
+	for k := range strings.SplitSeq(path, ".") {
 		m, ok := cur.(map[string]any)
 		if !ok {
 			return nil

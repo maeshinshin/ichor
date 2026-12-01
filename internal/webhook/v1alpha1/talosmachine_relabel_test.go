@@ -30,24 +30,31 @@ import (
 	"github.com/maeshinshin/ichor/pkg/typedconfig"
 )
 
-const labelYes = "yes"
+const (
+	labelYes      = "yes"
+	layerSelector = "selector"
+	podKey        = "pod"
+	somaxconnKey  = "net.core.somaxconn"
+	rootedKey     = "rooted"
+	otherCluster  = "other"
+)
 
 // A label change that brings a machine under a selector patch holding a static pod needs the node-root verb (ADR 0176).
 func TestRelabelUnderNodeRootPatch(t *testing.T) {
 	selector := func(name string, cfg *ichorconfig.Config) *ichorv1alpha1.TalosConfigPatch {
 		return &ichorv1alpha1.TalosConfigPatch{Name: name, Namespace: testNamespace, Spec: ichorv1alpha1.TalosConfigPatchSpec{
-			ClusterRef: corev1.LocalObjectReference{Name: testClusterName}, Layer: "selector",
+			ClusterRef: corev1.LocalObjectReference{Name: testClusterName}, Layer: layerSelector,
 			Target: &ichorv1alpha1.TalosConfigPatchTarget{LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{name: labelYes}}},
 			Config: cfg,
 		}}
 	}
 	pod := &ichorconfig.Config{Machine: &ichorconfig.Machine{StaticPods: map[string]*ichorconfig.MachineStaticPodsEntry{
-		"pod": {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true}}},
+		podKey: {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true}}},
 	}}}
-	plain := &ichorconfig.Config{Machine: &ichorconfig.Machine{Sysctls: map[string]string{"net.core.somaxconn": "1"}}}
+	plain := &ichorconfig.Config{Machine: &ichorconfig.Machine{Sysctls: map[string]string{somaxconnKey: "1"}}}
 
 	v := &TalosMachineCustomValidator{
-		APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).WithObjects(selector("rooted", pod), selector("harmless", plain)).Build(),
+		APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).WithObjects(selector(rootedKey, pod), selector("harmless", plain)).Build(),
 		Can:       func(context.Context, string, string, string, string, string) (bool, error) { return false, nil },
 	}
 
@@ -61,12 +68,94 @@ func TestRelabelUnderNodeRootPatch(t *testing.T) {
 		return m
 	}
 
-	_, err := v.ValidateUpdate(context.Background(), old, relabel(map[string]string{"rooted": labelYes}))
+	_, err := v.ValidateUpdate(context.Background(), old, relabel(map[string]string{rootedKey: labelYes}))
 	if err == nil || !strings.Contains(err.Error(), `"rooted"`) || !strings.Contains(err.Error(), "talosconfigpatches/node-root-fields") {
 		t.Errorf("relabel under a static-pod patch: %v", err)
 	}
 
 	if _, err := v.ValidateUpdate(context.Background(), old, relabel(map[string]string{"harmless": labelYes})); err != nil {
 		t.Errorf("relabel under a patch with no gated field: %v", err)
+	}
+}
+
+// Moving a labelled machine into a cluster whose selector patch matches those labels is a relabel too (ADR 0176).
+func TestMoveUnderNodeRootPatch(t *testing.T) {
+	selector := func(name string, cfg *ichorconfig.Config) *ichorv1alpha1.TalosConfigPatch {
+		return &ichorv1alpha1.TalosConfigPatch{Name: name, Namespace: testNamespace, Spec: ichorv1alpha1.TalosConfigPatchSpec{
+			ClusterRef: corev1.LocalObjectReference{Name: testClusterName}, Layer: layerSelector,
+			Target: &ichorv1alpha1.TalosConfigPatchTarget{LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{rootedKey: labelYes}}},
+			Config: cfg,
+		}}
+	}
+	pod := &ichorconfig.Config{Machine: &ichorconfig.Machine{StaticPods: map[string]*ichorconfig.MachineStaticPodsEntry{
+		podKey: {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true}}},
+	}}}
+	plain := &ichorconfig.Config{Machine: &ichorconfig.Machine{Sysctls: map[string]string{somaxconnKey: "1"}}}
+
+	// move runs a move of a rooted=yes machine from otherCluster into the test cluster; allowed names the patch the user may root.
+	move := func(allowed string, patches ...*ichorv1alpha1.TalosConfigPatch) error {
+		b := fake.NewClientBuilder().WithScheme(schemeOf(t))
+		for _, p := range patches {
+			b = b.WithObjects(p)
+		}
+
+		v := &TalosMachineCustomValidator{
+			APIReader: b.Build(),
+			Can: func(_ context.Context, _, _, sub, name, _ string) (bool, error) {
+				return sub != ichorv1alpha1.NodeRootFieldsSubresource || name == allowed, nil
+			},
+		}
+
+		old := newTestMachine()
+		old.Name = "m1"
+		old.Spec.ClusterRef.Name = otherCluster
+		old.Spec.NodeLabels = map[string]string{rootedKey: labelYes}
+		m := old.DeepCopy()
+		m.Spec.ClusterRef.Name = testClusterName
+
+		_, err := v.ValidateUpdate(context.Background(), old, m)
+
+		return err
+	}
+
+	if err := move("", selector(rootedKey, pod)); err == nil || !strings.Contains(err.Error(), `"rooted"`) {
+		t.Errorf("move under a static-pod patch: %v", err)
+	}
+
+	if err := move("", selector("harmless", plain)); err != nil {
+		t.Errorf("move under a patch with no gated field: %v", err)
+	}
+
+	err := move("one", selector("one", pod), selector("two", pod))
+	if err == nil || !strings.Contains(err.Error(), `"two"`) {
+		t.Errorf("two gated patches, verb on one: %v", err)
+	}
+}
+
+// Approving with labels that bring the machine under a node-root patch is a relabel: an operator holding approve
+// but not the node-root verb is refused (what `ichor approve node --label` and ichor-ui write).
+func TestApproveWithLabelsUnderNodeRootPatch(t *testing.T) {
+	patch := &ichorv1alpha1.TalosConfigPatch{Name: rootedKey, Namespace: testNamespace, Spec: ichorv1alpha1.TalosConfigPatchSpec{
+		ClusterRef: corev1.LocalObjectReference{Name: testClusterName}, Layer: layerSelector,
+		Target: &ichorv1alpha1.TalosConfigPatchTarget{LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{rootedKey: labelYes}}},
+		Config: &ichorconfig.Config{Machine: &ichorconfig.Machine{StaticPods: map[string]*ichorconfig.MachineStaticPodsEntry{
+			podKey: {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true}}},
+		}}},
+	}}
+	v := &TalosMachineCustomValidator{
+		APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).WithObjects(patch).Build(),
+		Can: func(_ context.Context, _, _, sub, _, _ string) (bool, error) {
+			return sub != ichorv1alpha1.NodeRootFieldsSubresource, nil
+		},
+	}
+
+	old := newTestMachine()
+	old.Name = "m1"
+	m := old.DeepCopy()
+	m.Spec.ApprovalState = ichorv1alpha1.MachineApprovalStateApproved
+	m.Spec.NodeLabels = map[string]string{rootedKey: labelYes}
+
+	if _, err := v.ValidateUpdate(context.Background(), old, m); err == nil || !strings.Contains(err.Error(), "talosconfigpatches/node-root-fields") {
+		t.Errorf("approve under a static-pod patch: %v", err)
 	}
 }

@@ -247,11 +247,13 @@ func (v *TalosMachineCustomValidator) checkApprover(ctx context.Context, oldObj,
 	return nil
 }
 
-// checkRelabel stops spec.nodeLabels from being a way round the node-root gate (ADR 0176): a label change that
-// makes the machine newly match a selector-layer patch holding node-root fields needs the node-root verb, as
-// writing that patch would. The renderer matches a labelSelector against spec.nodeLabels only (render.selectorMatches).
+// checkRelabel stops spec.nodeLabels from being a way round the node-root gate (ADR 0176): a label change or a
+// cluster move that makes the machine newly match a selector-layer patch holding node-root fields needs the
+// node-root verb on that patch, as writing it would. "Before" is the old cluster's patches against the old
+// labels, "after" the new cluster's against the new. The renderer matches a labelSelector against
+// spec.nodeLabels only (render.selectorMatches).
 func (v *TalosMachineCustomValidator) checkRelabel(ctx context.Context, oldObj, newObj *ichorv1alpha1.TalosMachine) error {
-	if reflect.DeepEqual(oldObj.Spec.NodeLabels, newObj.Spec.NodeLabels) {
+	if reflect.DeepEqual(oldObj.Spec.NodeLabels, newObj.Spec.NodeLabels) && sameCluster(oldObj, newObj) {
 		return nil
 	}
 
@@ -260,7 +262,8 @@ func (v *TalosMachineCustomValidator) checkRelabel(ctx context.Context, oldObj, 
 		return fmt.Errorf("listing the patches to check the new labels: %w", err)
 	}
 
-	cluster := &ichorv1alpha1.TalosCluster{Name: newObj.Spec.ClusterRef.Name, Namespace: newObj.Namespace}
+	oldCluster := &ichorv1alpha1.TalosCluster{Name: oldObj.Spec.ClusterRef.Name, Namespace: oldObj.Namespace}
+	newCluster := &ichorv1alpha1.TalosCluster{Name: newObj.Spec.ClusterRef.Name, Namespace: newObj.Namespace}
 
 	for i := range patches.Items {
 		p := patches.Items[i : i+1]
@@ -268,12 +271,12 @@ func (v *TalosMachineCustomValidator) checkRelabel(ctx context.Context, oldObj, 
 			continue
 		}
 
-		before, err := render.SelectPatches(cluster, oldObj, p)
+		before, err := render.SelectPatches(oldCluster, oldObj, p)
 		if err != nil {
 			continue // an invalid selector matches nothing
 		}
 
-		after, err := render.SelectPatches(cluster, newObj, p)
+		after, err := render.SelectPatches(newCluster, newObj, p)
 		if err != nil || len(after) == 0 || len(before) > 0 {
 			continue
 		}
@@ -288,12 +291,10 @@ func (v *TalosMachineCustomValidator) checkRelabel(ctx context.Context, oldObj, 
 		}
 
 		if !ok {
-			return fmt.Errorf("the new nodeLabels bring this machine under patch %q, which carries node-root fields (they run code or reach host paths "+
+			return fmt.Errorf("the new nodeLabels or cluster bring this machine under patch %q, which carries node-root fields (they run code or reach host paths "+
 				"and keys on every node it selects): you need the %q verb on talosconfigpatches/%s",
 				p[0].Name, ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
 		}
-
-		return nil
 	}
 
 	return nil

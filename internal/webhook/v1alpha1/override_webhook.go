@@ -27,6 +27,7 @@ import (
 
 	authnv1 "k8s.io/api/authentication/v1"
 	authzv1 "k8s.io/api/authorization/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -194,20 +195,34 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 	}
 
 	fields := ichorv1alpha1.NodeRootFieldsChanged(oldConfig, updated.Spec.Config)
+	verbReason := "setting or changing %s needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): " +
+		"these fields run code or reach host paths and keys on every node the patch selects"
+
+	// Retargeting a patch that already holds node-root fields sends them to other nodes: it is the same right.
+	if held := ichorv1alpha1.NodeRootFieldsChanged(nil, oldConfig); len(fields) == 0 && len(held) > 0 && retargeted(&old.Spec, &updated.Spec) {
+		fields = held
+		verbReason = "retargeting a patch that carries node-root fields (%s) needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): " +
+			"it would apply them to other nodes"
+	}
+
 	if len(fields) == 0 {
 		return admission.Allowed("")
 	}
 
 	if r := h.require(ctx, req, ichorv1alpha1.NodeRootFieldsVerb, "talosconfigpatches", ichorv1alpha1.NodeRootFieldsSubresource, req.Name,
-		fmt.Sprintf("setting or changing %s needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): "+
-			"these fields run code or reach host paths and keys on every node the patch selects",
-			strings.Join(fields, ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)); r != nil {
+		fmt.Sprintf(verbReason, strings.Join(fields, ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)); r != nil {
 		return *r
 	}
 
 	overridelog.Info("node-root fields changed", "user", req.UserInfo.Username, "patch", req.Name, "fields", fields)
 
 	return admission.Allowed("")
+}
+
+// retargeted reports whether a patch update changes which nodes the patch reaches.
+func retargeted(old, updated *ichorv1alpha1.TalosConfigPatchSpec) bool {
+	return old.ClusterRef != updated.ClusterRef || old.Layer != updated.Layer || old.Priority != updated.Priority ||
+		!apiequality.Semantic.DeepEqual(old.Target, updated.Target)
 }
 
 // handleOperation guards the dangerous operations, an etcd restore and the node action reset, wherever

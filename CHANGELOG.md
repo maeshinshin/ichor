@@ -65,6 +65,10 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
 - goreleaser reuses its draft release when a run is repeated after a cancelled upload.
 - The test gate runs the e2e label guard it was skipping.
 
+### Dependencies
+
+- cross-spawn 7.1.2 in the docs site and the UI's development tools (GHSA-ghv9-86vm-4v8m); nothing in the shipped UI bundle used it.
+
 ## v0.3.7 (2026-11-29)
 
 A patch release of fixes to v0.3.6. No CRD field is added or removed.

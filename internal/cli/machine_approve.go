@@ -52,7 +52,7 @@ type machineApproveOptions struct {
 var approveNodeCmd = &cobra.Command{
 	Use:   "node NAME --role controlplane|worker",
 	Short: "Approve a pending node so the controller starts configuring it",
-	Long: `approve node sets the role (and optionally node labels, a hostname and the
+	Long: `approve node sets the role (and optionally node labels, merged over those it already has; a hostname and the
 install disk, network link and disk roles) of a discovered node and marks it approved; the controller then renders and
 applies its configuration. It is refused for a node whose identity is
 weak (missing UUID, serial number or permanent MAC) and for one already
@@ -145,7 +145,7 @@ func init() {
 
 	f := approveNodeCmd.Flags()
 	f.StringVar(&machineApproveOpts.Role, "role", "", "controlplane or worker (required)")
-	f.StringToStringVar(&machineApproveOpts.Labels, "label", nil, "node label KEY=VALUE (repeatable)")
+	f.StringToStringVar(&machineApproveOpts.Labels, "label", nil, "node label KEY=VALUE (repeatable); merged over the node's stored labels, never removing one (remove with kubectl)")
 	f.StringVar(&machineApproveOpts.Hostname, "hostname", "", "hostname to set")
 	f.StringVar(&machineApproveOpts.InstallDisk, "install-disk", "", "system disk Talos installs onto: "+installDiskUsage)
 	f.StringVar(&machineApproveOpts.InstallImage, "install-image", "", "installer image (default: the booted schematic's; the cluster's SecureBoot installer when spec.security.secureBoot.mode is Preferred or Required)")

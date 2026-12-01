@@ -38,7 +38,9 @@ Ichor does not change where Talos writes the audit log or ship it anywhere.
 > [!WARNING]
 > `machine.features.kubernetesTalosAPIAccess` in a `Config` patch with `os:admin` in `allowedRoles` hands a Talos administrator to every pod in the allowed namespaces.
 
-That is your choice, so the `TalosConfigPatch` webhook admits it and only
+Only an admin writes it: the field needs `update` on
+`talosconfigpatches/node-root-fields`, which only `ichor-admin` holds, and an
+operator is refused. For an admin the `TalosConfigPatch` webhook admits it and
 warns, naming the roles and namespaces (stronger wording for `os:admin`).
 Prefer `os:reader`. Talos allows the feature on control planes only, so Ichor
 renders it there and leaves it out of workers, whatever the patch's layer.

@@ -124,7 +124,7 @@ func (h *OverrideHandler) Handle(ctx context.Context, req admission.Request) adm
 	return h.checkFinalizerRemoval(ctx, req)
 }
 
-// checkFinalizerRemoval refuses removing an ichor.maesh.dev finalizer from a deleting object unless
+// checkFinalizerRemoval refuses removing an ichor.maesh.dev finalizer from an object, deleting or live, unless
 // the user holds override on it. Finalizers are the controller's: machine-removal on a
 // TalosMachine, etcd-restore, ca-rotation and key-rotation on a TalosOperation.
 func (h *OverrideHandler) checkFinalizerRemoval(ctx context.Context, req admission.Request) admission.Response {
@@ -150,7 +150,7 @@ func (h *OverrideHandler) checkFinalizerRemoval(ctx context.Context, req admissi
 	}
 
 	if r := h.require(ctx, req, OverrideVerb, req.Resource.Resource, "", req.Name,
-		fmt.Sprintf("removing an %s* finalizer from a deleting %s is refused unless you hold the %q verb "+
+		fmt.Sprintf("removing an %s* finalizer from a %s is refused unless you hold the %q verb "+
 			"(the controller is still working on it: this orphans a node or an etcd member)", ichorFinalizerPrefix, req.Resource.Resource, OverrideVerb)); r != nil {
 		return *r
 	}
@@ -269,12 +269,9 @@ func (h *OverrideHandler) handleOperation(ctx context.Context, req admission.Req
 }
 
 // removesIchorFinalizer reports whether updated drops an ichor.maesh.dev/*
-// finalizer that old (already deleting) carries.
+// finalizer that old carries, deleting or not: dropping it on a live object and then deleting skips
+// the controller's ordered removal.
 func removesIchorFinalizer(old, updated *unstructured.Unstructured) bool {
-	if old.GetDeletionTimestamp() == nil {
-		return false
-	}
-
 	for _, f := range old.GetFinalizers() {
 		if strings.HasPrefix(f, ichorFinalizerPrefix) && !slices.Contains(updated.GetFinalizers(), f) {
 			return true

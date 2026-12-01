@@ -3,10 +3,12 @@ package v1alpha1
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -113,5 +115,54 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 		Expect(asUser(operator).Update(ctx, op)).To(MatchError(ContainSubstring("machine.staticPods")))
 
 		Expect(asUser(operator).Delete(ctx, p)).To(Succeed())
+	})
+
+	// A patch of Ichor v0.2 still in spec.documents holds a static pod already: moving it to spec.config
+	// (ichor migrate patches, the installer) writes nothing new, so an operator may do it.
+	It("admits an operator the migration of a stored spec.documents patch to spec.config", func() {
+		const seeded = "nr-migrate"
+
+		// The webhooks that refuse spec.documents on create are lifted for the seed, as for any deprecated object.
+		hooks := &admissionregistrationv1.ValidatingWebhookConfiguration{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "validating-webhook-configuration"}, hooks)).To(Succeed())
+
+		original := hooks.DeepCopy()
+		hooks.Webhooks = slices.DeleteFunc(hooks.Webhooks, func(w admissionregistrationv1.ValidatingWebhook) bool {
+			return w.Name == "vtalosconfigpatch-v1alpha1.kb.io" || w.Name == "vnoderoot-v1alpha1.kb.io"
+		})
+		Expect(k8sClient.Update(ctx, hooks)).To(Succeed())
+
+		restore := func() {
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: hooks.Name}, hooks)).To(Succeed())
+			hooks.Webhooks = original.Webhooks
+			Expect(k8sClient.Update(ctx, hooks)).To(Succeed())
+		}
+
+		docs := []ichorv1alpha1.TalosConfigPatchDocument{{Kind: "KubeStaticPodConfig", KubeStaticPodConfig: &typedconfig.KubeStaticPodConfigV1Alpha1{
+			MetaName: "root", Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true, Containers: []corev1.Container{{Name: "x", Image: "busybox"}}}},
+		}}}
+		p := mk(seeded, nil)
+		p.Spec.Documents = docs
+
+		Eventually(func() error { return k8sClient.Create(ctx, p) }, "10s", "200ms").Should(Succeed())
+		DeferCleanup(func() { _ = k8sClient.Delete(ctx, p) })
+		restore()
+
+		cfg, err := ichorv1alpha1.ConfigFromDocuments(docs)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ichorv1alpha1.NodeRootFieldsChanged(nil, cfg)).To(ContainElement("machine.staticPods"))
+
+		// Once the webhooks are back, the operator's migration passes the gate (the changed-fields check sees no change).
+		Eventually(func(g Gomega) {
+			op := &ichorv1alpha1.TalosConfigPatch{}
+			g.Expect(asUser(operator).Get(ctx, client.ObjectKeyFromObject(p), op)).To(Succeed())
+			op.Spec.Documents = nil
+			op.Spec.Config = cfg
+			g.Expect(asUser(operator).Update(ctx, op)).To(Succeed())
+		}, "20s", "500ms").Should(Succeed())
+
+		// And the gate is back: a new static pod is still refused.
+		Eventually(func() error { return asUser(operator).Create(ctx, mk("nr-after", staticPod())) }, "20s", "500ms").
+			Should(MatchError(ContainSubstring("node-root-fields")))
 	})
 })

@@ -29,6 +29,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"golang.org/x/mod/semver"
+	authzv1 "k8s.io/api/authorization/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
@@ -452,6 +453,10 @@ func (st *adoptState) planPhase(ctx context.Context, deps adoptDeps) (*adoptPlan
 	pl.patches = make([]ichorv1alpha1.TalosConfigPatch, 0, len(toCreate))
 	for _, p := range toCreate {
 		pl.patches = append(pl.patches, *p.Patch)
+	}
+
+	if err := checkNodeRootRight(ctx, deps.K8s, st.cluster.Namespace, pl.patches); err != nil {
+		return nil, err
 	}
 
 	switch {
@@ -1765,4 +1770,35 @@ func probeKubePrism(ctx context.Context, deps adoptDeps, n *adoptNode) (host str
 	}
 
 	return kr.KubePrismStatus(ctx)
+}
+
+// checkNodeRootRight refuses, before anything is written, a plan whose patches carry node-root fields
+// (a static pod, an inline manifest, registries, ...) when the identity of --kubeconfig lacks the verb
+// the webhook asks for them (ADR 0176): the write would fail half-way otherwise.
+func checkNodeRootRight(ctx context.Context, c client.Client, namespace string, patches []ichorv1alpha1.TalosConfigPatch) error {
+	fields := make([]string, 0, len(patches))
+
+	for i := range patches {
+		fields = append(fields, ichorv1alpha1.NodeRootFieldsChanged(nil, patches[i].Spec.Config)...)
+	}
+
+	if len(fields) == 0 {
+		return nil
+	}
+
+	ssar := &authzv1.SelfSubjectAccessReview{Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
+		Namespace: namespace, Verb: ichorv1alpha1.NodeRootFieldsVerb, Group: ichorv1alpha1.GroupVersion.Group,
+		Resource: "talosconfigpatches", Subresource: ichorv1alpha1.NodeRootFieldsSubresource,
+	}}}
+	if err := c.Create(ctx, ssar); err != nil {
+		return fmt.Errorf("adopt: checking the right to write node-root patch fields: %w", err)
+	}
+
+	if !ssar.Status.Allowed {
+		return fmt.Errorf("adopt: the node's configuration needs patch fields (%s) that only an administrator may write: "+
+			"it needs the %q verb on talosconfigpatches/%s (ichor-admin holds it, ADR 0176); nothing was written",
+			strings.Join(slices.Compact(slices.Sorted(slices.Values(fields))), ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
+	}
+
+	return nil
 }

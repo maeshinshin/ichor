@@ -295,6 +295,8 @@ func (r *MachineReclaimReconciler) reset(
 		msg := safeError(mr.Spec.Address, "the reset", err)
 		if rec.sent {
 			msg += "; the reset may or may not have been applied, check the node"
+		} else {
+			mr.Status.Audit.ResetSentAt = nil // before() set it in memory; its write failed, so no reset went out
 		}
 
 		return r.fail(ctx, mr, msg)

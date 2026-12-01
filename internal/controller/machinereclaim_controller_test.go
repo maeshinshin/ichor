@@ -35,6 +35,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -340,6 +341,29 @@ var _ = Describe("MachineReclaim Controller", func() {
 		Expect(node.resets.Load()).To(BeZero())
 		Expect(get(key).Status.Phase).To(Equal(ichorv1alpha1.MachineReclaimFailed))
 		Expect(secretExists()).To(BeFalse())
+	})
+
+	It("TestReclaimRecordsNoResetWhenTheStatusWriteBeforeItFails: nothing was sent, so the audit says so", func() {
+		key := create()
+		reconcileOK(key)
+		confirm(key, "uuid-1")
+
+		r.Client = inNamespace{interceptor.NewClient(watchClient(), interceptor.Funcs{
+			SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+				if mr, ok := obj.(*ichorv1alpha1.MachineReclaim); ok && mr.Status.Phase == ichorv1alpha1.MachineReclaimResetting {
+					return errors.New("connection refused")
+				}
+
+				return c.SubResource(sub).Update(ctx, obj, opts...)
+			},
+		}), ns}
+
+		reconcileOK(key)
+		Expect(node.resets.Load()).To(BeZero())
+
+		mr := get(key)
+		Expect(mr.Status.Phase).To(Equal(ichorv1alpha1.MachineReclaimFailed))
+		Expect(mr.Status.Audit.ResetSentAt).To(BeNil(), "no reset was sent")
 	})
 
 	It("does not reset when the freshly read UUID differs from the typed one", func() {

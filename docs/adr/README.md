@@ -19,7 +19,7 @@ same way it catches a stale chart.
 | [0004](0004-phase-1-api-surface.md) | Phase 1 scaffolds only `TalosCluster`, `TalosMachine` and `TalosConfigPatch`, with no controllers yet | Accepted |
 | [0005](0005-build-tools-come-from-the-makefile.md) | Moved controller-gen, kustomize, setup-envtest and golangci-lint out of `flake.nix` and into Makefile-managed `./bin` | Accepted |
 | [0006](0006-webhook-serving-certificates.md) | Run `cert-controller` in-process for the webhook serving certificate instead of depending on cert-manager | Accepted, amended |
-| [0007](0007-e2e-runs-talos-nodes-on-a-real-cluster.md) | e2e runs Talos nodes on a real cluster, not `talosctl cluster create qemu` | Accepted |
+| [0007](0007-e2e-runs-talos-nodes-on-a-real-cluster.md) | e2e runs Talos nodes on a real cluster, not `talosctl cluster create qemu` | Accepted, amended |
 | [0008](0008-schedulable-has-no-auto.md) | `controlPlane.schedulable` takes a required `true`/`false`; dropped `auto` | Accepted |
 | [0009](0009-reboot-necessity-is-predicted-not-asked.md) | Keep predicting reboot necessity from `pkg/fieldmeta`'s field-path table; Talos itself won't answer the question | Accepted, amended |
 | [0010](0010-quorum-and-last-control-plane-guard.md) | Added `CheckControlPlaneQuorum` as a pure guard stronger than the `allow-delete` annotation alone | Accepted, amended |

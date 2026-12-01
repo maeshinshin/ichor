@@ -203,32 +203,6 @@ test-e2e: test-e2e-prereqs manifests generate fmt vet ## Run the PR-sized (short
 controller-static: ## Build a statically linked controller binary to copy into the verification pod (not an image)
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$(LOCALBIN)/manager-static" cmd/main.go
 
-# --- talosctl-qemu harness (CI, GitHub's ubuntu-24.04 runners) ---
-TEST_E2E_KUBECONFIG ?= $(LOCALBIN)/test-e2e.kubeconfig
-
-.PHONY: setup-test-e2e
-setup-test-e2e: ## Provision the throwaway qemu Talos cluster CI's e2e job runs against; publishes KUBECONFIG and ICHOR_E2E_TALOS_NODES
-	mkdir -p $(LOCALBIN)
-	KUBECONFIG=$(TEST_E2E_KUBECONFIG) talosctl cluster create qemu --name ichor-test-e2e --workers 1 | tee $(LOCALBIN)/test-e2e-create.log
-	@if [ -n "$$GITHUB_ENV" ]; then echo "KUBECONFIG=$(TEST_E2E_KUBECONFIG)" >> "$$GITHUB_ENV"; fi
-	# shortcut: scrapes the worker's address out of "talosctl cluster create"'s
-	# human-readable summary table, a format never observed (this sandbox has no root to
-	# run talosctl cluster create qemu) and not a documented interface; upgrade the first
-	# time a QEMU-capable CI run goes red because the scrape found nothing, by replacing
-	# it with the provisioner's state directory under ~/.talos/clusters/<name>/ or a
-	# machine-readable talosctl output if one exists by then.
-	$(eval TEST_E2E_WORKER := $(shell grep -i worker $(LOCALBIN)/test-e2e-create.log | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -1))
-	@test -n "$(TEST_E2E_WORKER)" || { echo "setup-test-e2e: no worker address found in $(LOCALBIN)/test-e2e-create.log; refusing to run talosctl reset without an explicit node"; exit 1; }
-	talosctl --context ichor-test-e2e reset --nodes $(TEST_E2E_WORKER) --graceful=false --reboot --wait
-	# talosctl --wait also passes when the worker only rebooted. The worker is wiped only once its insecure
-	# API answers (maintenance mode), so wait for that before the e2e nodes are published.
-	@n=0; until talosctl --nodes $(TEST_E2E_WORKER) version --insecure >/dev/null 2>&1; do n=$$((n+1)); [ $$n -lt 60 ] || { echo "setup-test-e2e: worker $(TEST_E2E_WORKER) did not answer in maintenance mode after the reset"; exit 1; }; sleep 5; done
-	@if [ -n "$$GITHUB_ENV" ]; then echo "ICHOR_E2E_TALOS_NODES=$(TEST_E2E_WORKER)" >> "$$GITHUB_ENV"; fi
-
-.PHONY: cleanup-test-e2e
-cleanup-test-e2e: ## Tear down the cluster setup-test-e2e provisioned; a no-op if there is nothing to tear down
-	@KUBECONFIG=$(TEST_E2E_KUBECONFIG) talosctl cluster destroy --name ichor-test-e2e || echo "cleanup-test-e2e: talosctl cluster destroy failed (expected when setup-test-e2e never created the cluster); look for a leftover cluster" >&2
-
 .PHONY: lint
 lint: golangci-lint proto-lint ## Run golangci-lint and buf lint (proto-lint is a prerequisite so CI catches proto drift)
 	"$(GOLANGCI_LINT)" run

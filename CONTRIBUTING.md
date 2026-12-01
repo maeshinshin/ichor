@@ -163,9 +163,8 @@ lint failures are not yours.
   `Expect(apierrors.IsNotFound(err)).To(BeTrue())`: the second prints only `Expected
   <bool>: false` and loses the error. `internal/tools/errassert` fails `make test` on any
   `_test.go` hit of `git grep -nP 'Expect\((\w+\.)?(?!IsStatusCondition)(Is[A-Z]\w*|As)\(' -- '*_test.go'`.
-- End-to-end tests run against a Talos cluster from one of two harnesses: nodes
-  on a host cluster, or `talosctl cluster create qemu` on CI runners (`make
-  setup-test-e2e`). A full cluster built by `ichor init` is described in
+- End-to-end tests run against Talos nodes that the KubeVirt harness
+  (`test/harness`) boots as VMs on a host cluster; no CI workflow runs them. A full cluster built by `ichor init` is described in
   `test/harness/ui-demo/README.md`. The e2e harness clones one cached Talos
   ISO per version instead of importing it per node; `ICHOR_E2E_BASE_CACHE=0` turns
   that off.

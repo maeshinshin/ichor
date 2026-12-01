@@ -1,6 +1,6 @@
 # 0007. e2e runs Talos nodes on a real cluster
 
-Status: Accepted · Date: 2026-10-25 · Design section: 7 (Testing)
+Status: Accepted, amended · Date: 2026-10-25 · Design section: 7 (Testing)
 
 Decided: e2e runs Talos nodes on a real cluster, not `talosctl cluster create qemu`
 
@@ -322,3 +322,12 @@ Environment variables an e2e run needs:
 
 `make test-e2e-prereqs` and the harness binary both refuse to run when
 `ICHOR_E2E_KUBE_CONTEXT` is unset or is not a context in the kubeconfig.
+
+## Amendment (2026-12-01): the qemu CI path is retired
+
+The `talosctl cluster create qemu` path this ADR kept for CI is gone, with its
+workflow (`test-e2e.yml`) and the `setup-test-e2e` and `cleanup-test-e2e` make
+targets. It could not meet the harness prerequisites (`test-e2e-prereqs`
+requires `ICHOR_E2E_KUBE_CONTEXT`, the KubeVirt and CDI CRDs and the `ichor-e2e`
+namespace, none of which that path provided) and it never ran. Hardware e2e uses
+the KubeVirt lab; there is one harness.

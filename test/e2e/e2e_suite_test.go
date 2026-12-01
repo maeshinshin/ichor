@@ -29,10 +29,8 @@ import (
 )
 
 // talosNodesEnvVar names the comma-separated list of Talos node addresses the suite reads
-// its node to probe from. Neither harness provisions nodes itself: the KubeVirt
-// harness's "setup-test-e2e-kubevirt" and the talosctl-qemu harness's "setup-test-e2e" each
-// create one their own way and publish it here, so one set of specs runs unchanged against
-// either.
+// its node to probe from. The suite provisions no nodes itself: the KubeVirt harness's
+// "setup-test-e2e-kubevirt" creates one and publishes it here.
 const talosNodesEnvVar = "ICHOR_E2E_TALOS_NODES"
 
 // innerKubeconfigEnvVar names the path to the kubeconfig for the inner cluster the CRD and

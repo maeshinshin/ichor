@@ -19,6 +19,7 @@ package uiapi
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -279,7 +280,13 @@ func (s *Server) ApproveMachine(
 	now := s.now()
 
 	m.Spec.Role = machineRoleToSpec(role)
-	m.Spec.NodeLabels = req.Msg.GetNodeLabels()
+	// The proto cannot tell unset from empty, so empty keeps the stored labels; given ones set or replace by key.
+	// Removing a label is a kubectl or patch operation.
+	if len(req.Msg.GetNodeLabels()) > 0 && m.Spec.NodeLabels == nil {
+		m.Spec.NodeLabels = map[string]string{}
+	}
+
+	maps.Copy(m.Spec.NodeLabels, req.Msg.GetNodeLabels())
 	m.Spec.Hostname = req.Msg.GetHostname()
 	m.Spec.Install = install
 	m.Spec.Network = network

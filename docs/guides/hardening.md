@@ -26,7 +26,7 @@ Edit the `TalosCluster` (UI, CLI or CR); the controller applies it and never edi
 | [SecureBoot](hardening/secureboot.md) | `secureBoot` | Never touches an installed node: [reset and add each](hardening/secureboot.md#moving-an-installed-cluster) |
 | [Kubelet serving certificates](hardening/kubelets.md) | `kubeletServingCertificates` | Kubelet restarts; `verifyFromAPIServer` also restarts the kube-apiserver |
 | [Kernel lockdown](hardening/secureboot.md#lockdown) | `kernelLockdown` | Checked only: the level is baked into the boot asset |
-| [Talos API from pods](hardening/pods-and-api.md#talos-api-access-from-kubernetes-pods) | a `Config` patch | None; warned about |
+| [Talos API from pods](hardening/pods-and-api.md#talos-api-access-from-kubernetes-pods) | a `Config` patch | None; an admin writes it, with a warning |
 
 All fields are under `spec.security`.
 

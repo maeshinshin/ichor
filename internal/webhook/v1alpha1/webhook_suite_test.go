@@ -17,6 +17,7 @@ limitations under the License.
 package v1alpha1
 
 import (
+	"os"
 	"context"
 	"crypto/tls"
 	"fmt"
@@ -118,6 +119,9 @@ var _ = BeforeSuite(func() {
 		Metrics:        metricsserver.Options{BindAddress: "0"},
 	})
 	Expect(err).NotTo(HaveOccurred())
+
+	// The storage-extensions identity is named from the pod's namespace.
+	Expect(os.Setenv("POD_NAMESPACE", testNamespace)).To(Succeed())
 
 	err = SetupTalosClusterWebhookWithManager(mgr)
 	Expect(err).NotTo(HaveOccurred())

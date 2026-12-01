@@ -10,6 +10,12 @@
   the controller renders them onto every node. Writing those fields now needs `update`
   on `talosconfigpatches/node-root-fields`, which only `ichor-admin` holds (ADR 0176).
 
+- **The node-root gate had three gaps.** An operator could retarget an admin's patch that
+  carries node-root fields to other nodes or clusters, relabel a machine (`spec.nodeLabels`)
+  under an admin's selector patch, and set `kernel.core_pattern`, `kernel.modprobe`,
+  `kernel.hotplug`, `kernel.poweroff_cmd` or `machine.network.extraHostEntries`. Each now
+  needs the same verb (ADR 0176).
+
 ### Behaviour change
 
 - **Operators need an admin for static pods, inline manifests and the other node-root

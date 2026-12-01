@@ -1,6 +1,6 @@
 # 0176. Writing node-root fields of a TalosConfigPatch needs an admin-only verb
 
-Status: Accepted · Date: 2026-12-01 · Design section: Trust, Webhooks, Machine configuration · Builds on: 0094, 0131
+Status: Accepted, amended · Date: 2026-12-01 · Design section: Trust, Webhooks, Machine configuration · Builds on: 0094, 0131
 
 Decided: A user with only the built-in `ichor-operator` role could create or edit a `TalosConfigPatch` and so write any field of `spec.config`, among them `machine.staticPods.<name>.pod.spec` (a full PodSpec: privileged, `hostPID`, `hostNetwork`, a hostPath of `/`), `cluster.inlineManifests` (arbitrary manifests applied with cluster-admin rights) and `cluster.apiServer.extraArgs`. The controller renders a patch onto every node it selects, so that is root on the nodes, the Talos and Kubernetes PKI, and the Secrets in `ichor-system` (a self-managed `ichor init` cluster hosts it): operator was admin-equivalent. This ADR makes writing those fields a right of its own, the verb `update` on `talosconfigpatches/node-root-fields`, held by `ichor-admin` only and checked by the override admission webhook as the requesting user, so the UI, the CLI and `kubectl` obey it alike. An operator keeps every other patch field.
 
@@ -25,6 +25,7 @@ A field is node-root if setting it lets the writer run code, read or write host 
 | `machine.install.image` | chooses the installer image, so the OS that boots |
 | `machine.install.extraKernelArgs` | kernel command line, e.g. init= or security modules off |
 | `machine.install.extensions` | system extensions run as root on the node |
+| `machine.network.extraHostEntries` | pins a name to an address: redirects the host of a plain-HTTP registry mirror |
 | `machine.registries` | mirrors and registry TLS decide which image every node runs |
 | `machine.trustedRoots` | adds trusted CA roots to the node |
 | `machine.acceptedCAs` | a CA accepted for Talos API client certificates: mints os:admin |
@@ -67,7 +68,7 @@ A field is node-root if setting it lets the writer run code, read or write host 
 Not gated, on purpose:
 
 - `machine.install.disk`, `diskSelector`, `wipe`, `bootloader`: they choose where, not what runs.
-- `machine.sysctls`, `sysfs`, `env`, `kernel`: no host binary a patch can name; the sysctl keys that run one (`kernel.core_pattern`) need a file on the host, which `machine.files` (gated) would be needed to write. Revisit if Talos ships a writable binary path.
+- `machine.sysfs`, `env`, `kernel`, and every `machine.sysctls` key except the four listed in the 2026-12-01 amendment below.
 - `machine.logging`, `cluster.discovery`: data leaves the node, nothing runs.
 - `machine.network`, `disks`, `volumes`, `time`, `nodeLabels`, `seccompProfiles`, `certSANs`: ordinary node settings.
 - `cluster.network.cni.name`, `cluster.proxy.disabled|mode`, `cluster.controllerManager.enabled`, `cluster.coreDNS.enabled`: switches Ichor's own CNI and kube-proxy rules already govern.
@@ -100,3 +101,22 @@ The refusal comes from the webhook as a Forbidden error that names the paths and
 
 - A field Talos adds later that runs code is not in the list until someone adds it; the table is the one place to extend.
 - The sysctl exception above is a judgment, not a proof.
+
+## Amendment 2026-12-01: retargeting, relabelling, helper sysctls
+
+Three gaps in the gate above, closed with the same verb.
+
+### Retargeting
+
+`handlePatch` compared only `spec.config`, but `clusterRef`, `layer`, `target` and `priority` are mutable and an operator may update the patch. An update that changes any of them now needs the verb when the stored patch already holds a gated field (`NodeRootFieldsChanged(nil, stored)` is non-empty); the refusal names the verb and says the patch carries node-root fields. A patch with no gated field is retargeted freely.
+
+### Relabelling
+
+`render.selectorMatches` (`pkg/render/render.go`) matches a `labelSelector` against `TalosMachine.spec.nodeLabels` only, not against `metadata.labels`, and the TalosMachine webhook did not judge `nodeLabels`, while `ichor-operator` holds `update` on `talosmachines`. So an operator could bring a machine under an admin's selector-layer patch. `TalosMachineCustomValidator.checkRelabel` now requires the verb (a SubjectAccessReview on `talosconfigpatches/node-root-fields`) when an update to `spec.nodeLabels` makes the machine newly match a selector-layer patch of its cluster's namespace that holds gated fields, and names the patch. Role-layer and machine-layer patches are not reachable by a label.
+
+### Helper sysctls and host entries
+
+- `machine.sysctls` stays ungated as a map, but these keys are gated one by one (`NodeRootSysctlKeys`; a dot and a slash in a key name one file): `kernel.core_pattern` (a leading `|` pipes dumps to a program), `kernel.modprobe`, `kernel.hotplug` (all three in `Documentation/admin-guide/sysctl/kernel.rst`) and `kernel.poweroff_cmd` (`kernel/reboot.c`). Talos `SysctlConfig.Validate` only rejects an empty key, and the config overrides defaults, so these reach the kernel. `fs.rst` lists no key that names a helper.
+- `machine.network.extraHostEntries` is gated: it can redirect the host of a plain-HTTP registry mirror, which is why registries are gated.
+
+Residual risk: `machine.network.nameservers` is not gated; a patch can point the node at a resolver it controls, which affects a plain-HTTP registry only (a TLS registry is not affected).

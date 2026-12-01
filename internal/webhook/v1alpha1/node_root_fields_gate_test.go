@@ -117,6 +117,25 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 		Expect(asUser(operator).Delete(ctx, p)).To(Succeed())
 	})
 
+	It("refuses an operator retargeting an admin's patch that holds a static pod, and admits retargeting one that holds none", func() {
+		pod := made(mk("nr-retarget", staticPod()))
+		pod.Spec.Layer = "machine"
+		pod.Spec.Target = &ichorv1alpha1.TalosConfigPatchTarget{MachineRef: &corev1.LocalObjectReference{Name: "debug-node"}}
+		Expect(asUser(admin).Create(ctx, pod)).To(Succeed())
+
+		op := &ichorv1alpha1.TalosConfigPatch{}
+		Expect(asUser(operator).Get(ctx, client.ObjectKeyFromObject(pod), op)).To(Succeed())
+		op.Spec.Layer, op.Spec.Target, op.Spec.ClusterRef.Name = "cluster", nil, "other-cluster"
+		Expect(asUser(operator).Update(ctx, op)).To(MatchError(And(
+			ContainSubstring("talosconfigpatches/node-root-fields"), ContainSubstring("carries node-root fields"))))
+
+		plain := made(mk("nr-retarget-plain", sysctl("1")))
+		Expect(asUser(operator).Create(ctx, plain)).To(Succeed())
+		Expect(asUser(operator).Get(ctx, client.ObjectKeyFromObject(plain), plain)).To(Succeed())
+		plain.Spec.Layer, plain.Spec.ClusterRef.Name = "cluster", "other-cluster"
+		Expect(asUser(operator).Update(ctx, plain)).To(Succeed())
+	})
+
 	// A patch of Ichor v0.2 still in spec.documents holds a static pod already: moving it to spec.config
 	// (ichor migrate patches, the installer) writes nothing new, so an operator may do it.
 	It("admits an operator the migration of a stored spec.documents patch to spec.config", func() {

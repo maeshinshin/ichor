@@ -125,14 +125,14 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 
 		op := &ichorv1alpha1.TalosConfigPatch{}
 		Expect(asUser(operator).Get(ctx, client.ObjectKeyFromObject(pod), op)).To(Succeed())
-		op.Spec.Layer, op.Spec.Target, op.Spec.ClusterRef.Name = "cluster", nil, "other-cluster"
+		op.Spec.Layer, op.Spec.Target, op.Spec.ClusterRef.Name = testClusterName, nil, "other-cluster"
 		Expect(asUser(operator).Update(ctx, op)).To(MatchError(And(
 			ContainSubstring("talosconfigpatches/node-root-fields"), ContainSubstring("carries node-root fields"))))
 
 		plain := made(mk("nr-retarget-plain", sysctl("1")))
 		Expect(asUser(operator).Create(ctx, plain)).To(Succeed())
 		Expect(asUser(operator).Get(ctx, client.ObjectKeyFromObject(plain), plain)).To(Succeed())
-		plain.Spec.Layer, plain.Spec.ClusterRef.Name = "cluster", "other-cluster"
+		plain.Spec.Layer, plain.Spec.ClusterRef.Name = testClusterName, "other-cluster"
 		Expect(asUser(operator).Update(ctx, plain)).To(Succeed())
 	})
 

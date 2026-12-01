@@ -34,3 +34,8 @@ jobs:
       - name: npm audit (production dependencies, high and above)
         if: ${{ !cancelled() }}
         run: nix develop --command bash -c "cd ui && npm audit --omit=dev --audit-level=high"
+
+      # The docs site's audit, dev dependencies included: a new site advisory otherwise reds every docs pull request.
+      - name: docs site audit (all dependencies, high and above)
+        if: ${{ !cancelled() }}
+        run: nix develop --command make docs-audit

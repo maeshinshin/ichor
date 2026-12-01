@@ -1,6 +1,6 @@
 # 0065. Override: a direct write that also opens the matching PR
 
-Status: Accepted, amended (UI and webhook added 2026-10-26); superseded in part by ADR 0101 (the tracked-write part); amended by ADR 0110 (the reason is optional) · Date: 2026-10-26 · Design section: GitOps and Argo CD; Validation
+Status: Accepted, amended (UI and webhook added 2026-10-26); superseded in part by ADR 0101 (the tracked-write part); amended by ADR 0110 (the reason is optional); amended 2026-12-01 (rule 4 covers a live object) · Date: 2026-10-26 · Design section: GitOps and Argo CD; Validation
 Decided: override is a request flag (`Override{reason}` on approve, reject, update-patch and delete-patch) that, only where the answer would otherwise be a pull request or a refusal because Argo CD tracks the resource, writes the CR directly and then opens the same pull request ADR 0056 would have opened; it is allowed only when Kubernetes RBAC says so, asked with a `SelfSubjectAccessReview` made as the user (verb `override`, group `ichor.maesh.dev`, resource `talosmachines` or `talosconfigpatches`, the object's name and namespace), so Ichor keeps no list of who may; with OIDC off (the backend on its own ServiceAccount) it is refused, and the CLI's `--override` always runs in-process on the caller's kubeconfig; the reason is optional (ADR 0110) and goes to `AuditRecord` (action `<verb>-override`), a Warning Event `Override` on the resource, and the PR title and description; Ichor never touches an Application's sync policy, so the response carries a `notice` that says the write will be reverted if the Application has `selfHeal` on, and to pause it in Argo CD until the PR merges; a validating webhook (`/validate-ichor-maesh-dev-v1alpha1-override`, UPDATE and DELETE of `talosmachines` and `talosconfigpatches`, fail-closed) refuses, unless the requesting user holds the same verb (a `SubjectAccessReview` on the admission request's `userInfo`), a direct update or delete of a CR that `gitopstracking.IsTracked` reports as tracked, and the removal of an `ichor.maesh.dev/*` finalizer from an object that is being deleted; Ichor's own controller, Argo CD's application controller, Flux's kustomize and helm controllers and the two kube-system controllers that cascade deletions are exempt by exact username; when tracking cannot be determined the write is refused; the UI offers the path after a pull request or a refusal, asks for a required reason and shows the response `notice`
 
 ## Context
@@ -89,8 +89,9 @@ they are. In order, for each request:
    Holders therefore still work when Argo CD or Flux cannot be read, which is when an incident is likely. The webhook
    server never impersonates anyone and gains only `subjectaccessreviews` `create` (cluster scoped; `create` cannot be
    narrowed by `resourceNames`).
-4. UPDATE that removes an `ichor.maesh.dev/*` finalizer the stored object has, while the stored object has a
-   `deletionTimestamp`: denied, tracked or not.
+4. UPDATE that removes an `ichor.maesh.dev/*` finalizer the stored object has, whether or not the stored
+   object has a `deletionTimestamp`: denied, tracked or not. (2026-12-01: a live object was exempt, so dropping the
+   finalizer and then deleting skipped the ordered removal.)
 5. Otherwise `gitopstracking.IsTracked` on the stored object (not the new one, so an update cannot strip the marker
    to get past it): tracked is denied, with the message naming the manager and the verb to hold.
 

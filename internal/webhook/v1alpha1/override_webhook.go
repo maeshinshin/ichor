@@ -56,10 +56,11 @@ const (
 
 var overridelog = logf.Log.WithName("override-webhook")
 
-// +kubebuilder:webhook:path=/validate-ichor-maesh-dev-v1alpha1-override,mutating=false,failurePolicy=fail,timeoutSeconds=5,sideEffects=None,groups=ichor.maesh.dev,resources=talosmachines;talosconfigpatches,verbs=update,versions=v1alpha1,name=voverride-v1alpha1.kb.io,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-ichor-maesh-dev-v1alpha1-override,mutating=false,failurePolicy=fail,timeoutSeconds=5,sideEffects=None,groups=ichor.maesh.dev,resources=talosmachines,verbs=update,versions=v1alpha1,name=voverride-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:webhook:path=/validate-ichor-maesh-dev-v1alpha1-override,mutating=false,failurePolicy=fail,timeoutSeconds=5,sideEffects=None,groups=ichor.maesh.dev,resources=talosoperations,verbs=create;update,versions=v1alpha1,name=voverrideop-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:webhook:path=/validate-ichor-maesh-dev-v1alpha1-override,mutating=false,failurePolicy=fail,timeoutSeconds=5,sideEffects=None,groups=ichor.maesh.dev,resources=talosclusters,verbs=create;update,versions=v1alpha1,name=vauthentication-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:webhook:path=/validate-ichor-maesh-dev-v1alpha1-override,mutating=false,failurePolicy=fail,timeoutSeconds=5,sideEffects=None,groups=ichor.maesh.dev,resources=talosetcdbackups,verbs=create;update,versions=v1alpha1,name=vsecretrefs-v1alpha1.kb.io,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-ichor-maesh-dev-v1alpha1-override,mutating=false,failurePolicy=fail,timeoutSeconds=5,sideEffects=None,groups=ichor.maesh.dev,resources=talosconfigpatches,verbs=create;update,versions=v1alpha1,name=vnoderoot-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:rbac:groups=authorization.k8s.io,resources=subjectaccessreviews,verbs=create
 
 // OverrideOptions configures the override admission check.
@@ -119,6 +120,8 @@ func (h *OverrideHandler) Handle(ctx context.Context, req admission.Request) adm
 		return h.handleCluster(ctx, req)
 	case "talosetcdbackups":
 		return h.handleEtcdBackup(ctx, req)
+	case "talosconfigpatches":
+		return h.handlePatch(ctx, req)
 	}
 
 	return h.checkFinalizerRemoval(ctx, req)
@@ -156,6 +159,46 @@ func (h *OverrideHandler) checkFinalizerRemoval(ctx context.Context, req admissi
 	}
 
 	overridelog.Info("write admitted under override", "user", req.UserInfo.Username, "name", req.Name, "operation", req.Operation)
+
+	return admission.Allowed("")
+}
+
+// handlePatch gates the node-root fields of a TalosConfigPatch (ADR 0176): setting or changing one needs
+// update on talosconfigpatches/node-root-fields, asked as the requesting user. A write that leaves them as
+// they were, removes them, or deletes the patch is not asked. The controller (ExemptUsers) is never stopped.
+func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request) admission.Response {
+	if resp := h.checkFinalizerRemoval(ctx, req); !resp.Allowed {
+		return resp
+	}
+
+	if slices.Contains(h.ExemptUsers, req.UserInfo.Username) || (req.Operation != opCreate && req.Operation != opUpdate) {
+		return admission.Allowed("")
+	}
+
+	var updated, old ichorv1alpha1.TalosConfigPatch
+	if err := json.Unmarshal(req.Object.Raw, &updated); err != nil {
+		return admission.Errored(http.StatusBadRequest, fmt.Errorf("decoding the patch: %w", err))
+	}
+
+	if req.Operation == opUpdate {
+		if err := json.Unmarshal(req.OldObject.Raw, &old); err != nil {
+			return admission.Errored(http.StatusBadRequest, fmt.Errorf("decoding the stored patch: %w", err))
+		}
+	}
+
+	fields := ichorv1alpha1.NodeRootFieldsChanged(old.Spec.Config, updated.Spec.Config)
+	if len(fields) == 0 {
+		return admission.Allowed("")
+	}
+
+	if r := h.require(ctx, req, ichorv1alpha1.NodeRootFieldsVerb, "talosconfigpatches", ichorv1alpha1.NodeRootFieldsSubresource, req.Name,
+		fmt.Sprintf("setting or changing %s needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): "+
+			"these fields run code or reach host paths and keys on every node the patch selects",
+			strings.Join(fields, ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)); r != nil {
+		return *r
+	}
+
+	overridelog.Info("node-root fields changed", "user", req.UserInfo.Username, "patch", req.Name, "fields", fields)
 
 	return admission.Allowed("")
 }

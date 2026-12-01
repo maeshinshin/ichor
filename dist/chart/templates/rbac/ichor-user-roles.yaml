@@ -223,6 +223,7 @@ rules:
   - talosclusters/authentication
   - talosclusters/cilium-values
   - talosclusters/secret-references
+  - talosconfigpatches/node-root-fields
   - talosetcdbackups/secret-references
   verbs:
   - update

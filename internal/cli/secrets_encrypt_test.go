@@ -21,6 +21,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -302,4 +303,138 @@ func TestChooseInitBundleProtection(t *testing.T) {
 			t.Fatal("expected a refusal")
 		}
 	})
+}
+
+// readOnlyRetiredLink makes retired-keys.yaml next to path a symlink into a 0500 directory, so sealing it fails.
+func readOnlyRetiredLink(t *testing.T, path string) {
+	t.Helper()
+	readOnlyLink(t, retiredFilePath(path))
+}
+
+// readOnlyLink replaces link with a symlink to a file in a 0500 directory, so writing through it fails.
+func readOnlyLink(t *testing.T, link string) {
+	t.Helper()
+
+	if runtime.GOOS == osWindows || os.Geteuid() == 0 {
+		t.Skip("needs a user the file mode applies to")
+	}
+
+	ro := t.TempDir()
+	target := filepath.Join(ro, "f.yaml")
+
+	if err := os.WriteFile(target, []byte("retired: plain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Chmod(ro, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.Chmod(ro, 0o700) })
+
+	_ = os.Remove(link)
+
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEncryptShowsPassphraseWhenRetiredFails(t *testing.T) {
+	useBundleCrypto(t)
+
+	bundleTerminal = func() bool { return true }
+
+	path := saveTestBundle(t, "old", newTestBundle(t), "")
+	readOnlyRetiredLink(t, path)
+
+	var stdout, stderr bytes.Buffer
+
+	if err := runSecretsEncrypt(path, &stdout, &stderr); err == nil {
+		t.Fatal("expected the retired keys to fail")
+	}
+
+	raw, _ := os.ReadFile(path)
+	if !isEncryptedBundle(raw) {
+		t.Fatal("the bundle was not sealed")
+	}
+
+	// The passphrase is the only line in the announcement that is indented and made of dash-separated groups.
+	if !regexp.MustCompile(`(?m)^    [A-Z2-7]{5}(-[A-Z2-7]{5}){5}$`).MatchString(stderr.String()) {
+		t.Fatalf("stderr has no passphrase: %q", stderr.String())
+	}
+}
+
+func TestEncryptAnnouncesOnce(t *testing.T) {
+	useBundleCrypto(t)
+
+	bundleTerminal = func() bool { return true }
+
+	path := saveTestBundle(t, "old", newTestBundle(t), "")
+
+	var stderr bytes.Buffer
+
+	if err := runSecretsEncrypt(path, &bytes.Buffer{}, &stderr); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := strings.Count(stderr.String(), "shown once"); n != 1 {
+		t.Fatalf("announced %d times", n)
+	}
+}
+
+func TestEncryptRerunSealsLeftoverRetiredKeys(t *testing.T) {
+	useBundleCrypto(t)
+	t.Setenv(bundlePassphraseEnv, testBundlePass)
+
+	path := saveTestBundle(t, "old", newTestBundle(t), testBundlePass)
+	retired := retiredFilePath(path)
+
+	if err := os.WriteFile(retired, []byte("retired: plain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout bytes.Buffer
+
+	if err := runSecretsEncrypt(path, &stdout, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if raw, _ := os.ReadFile(retired); !isEncryptedBundle(raw) {
+		t.Fatalf("retired keys still plaintext; stdout %q", stdout.String())
+	}
+
+	// Without a passphrase it says plainly that the file is plaintext and what to run.
+	t.Setenv(bundlePassphraseEnv, "")
+
+	if err := os.WriteFile(retired, []byte("retired: plain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := runSecretsEncrypt(path, &bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "still plaintext") || !strings.Contains(err.Error(), "ichor secrets encrypt --file") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSaveSealedBundleShowsPassphraseBeforeWriting(t *testing.T) {
+	useBundleCrypto(t)
+
+	bundleTerminal = func() bool { return true }
+
+	if runtime.GOOS == osWindows || os.Geteuid() == 0 {
+		t.Skip("needs a user the file mode applies to")
+	}
+
+	path := saveTestBundle(t, "c", newTestBundle(t), "")
+	readOnlyLink(t, path)
+
+	var stderr bytes.Buffer
+
+	if _, err := saveSealedBundle("c", newTestBundle(t), false, false, &stderr); err == nil {
+		t.Fatal("expected the write to fail")
+	}
+
+	if !strings.Contains(stderr.String(), "shown once") {
+		t.Fatalf("no passphrase shown: %q", stderr.String())
+	}
 }

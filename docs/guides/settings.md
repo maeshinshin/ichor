@@ -38,7 +38,7 @@ These live on the [`TalosCluster`](../reference/crds/taloscluster.md), not the
 
 | Field | Does | Set with |
 |---|---|---|
-| `spec.imageFactoryURL` | Base URL (https, host and optional port, no path) of the Image Factory that supplies the cluster's installer images and schematics, including a storage preset's extensions. Unset: `https://factory.talos.dev`. Set it for a self-hosted or air-gapped factory | `kubectl edit`, `ichor edit` |
+| `spec.imageFactoryURL` | Base URL (https, host and optional port, no path) of the Image Factory that supplies the cluster's installer images and schematics, including a storage preset's extensions. Unset: `https://factory.talos.dev`. Set it for a self-hosted or air-gapped factory | `kubectl edit`, `ichor edit` Setting or changing it needs `update` on `talosclusters/image-source`, which only `ichor-admin` holds |
 | `spec.containerd.deviceOwnershipFromSecurityContext` | Container devices are owned by the pod's `runAsUser` and `fsGroup`, so non-root workloads (KubeVirt VMs, CDI importers) can open a `volumeMode: Block` volume. Restarts containerd on every node, no reboot; running pods keep their ownership until recreated. Needs `versionContract` v1.14 | `ichor set containerd-device-ownership true\|false` |
 | `spec.registries` | Registry mirrors (`host`, `endpoints`, optional `authSecretRef`, `overridePath`, `skipFallback`), pushed to every node | `ichor init --registry-mirror HOST=URL` (anonymous mirrors), or edit the field. Adding or changing an entry needs `update` on `talosclusters/registries`, which only `ichor-admin` holds |
 

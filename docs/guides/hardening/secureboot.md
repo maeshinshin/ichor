@@ -45,7 +45,7 @@ Talos v1.14 SecureBoot images run with `lockdown=integrity` implicitly. The
 command line is embedded in the UKI, and `machine.install.extraKernelArgs` is
 refused with it, so Ichor cannot render a level. For `confidentiality`, build
 an Image Factory schematic with `extraKernelArgs: [lockdown=confidentiality]`
-and set `spec.schematic.id` to it. Ichor reports the level in effect in
+and set `spec.schematic.id` to it (this needs `update` on `talosclusters/image-source`, which only `ichor-admin` holds). Ichor reports the level in effect in
 `status.security.kernelLockdown`: the last `lockdown=` word, else `integrity`
 under SecureBoot, else `none`.
 

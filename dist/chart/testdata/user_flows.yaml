@@ -60,6 +60,9 @@ flows:
 - name: change the registry mirrors (spec.registries)
   role: admin
   needs: [talosclusters update, talosclusters/registries update]
+- name: change the image factory or schematic (spec.imageFactoryURL, spec.schematic.id)
+  role: admin
+  needs: [talosclusters update, talosclusters/image-source update]
 - name: rotate the CA (ichor rotate ca)
   role: admin
   needs: [talosoperations create, talosoperations/ca-rotation start]

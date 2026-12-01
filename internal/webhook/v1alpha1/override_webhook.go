@@ -39,6 +39,7 @@ import (
 	"github.com/maeshinshin/ichor/pkg/deleteguard"
 	"github.com/maeshinshin/ichor/pkg/ichorconfig"
 	"github.com/maeshinshin/ichor/pkg/render"
+	"github.com/maeshinshin/ichor/pkg/upgrade"
 )
 
 // OverrideVerb is the RBAC verb that lets a user remove an Ichor finalizer from a deleting
@@ -98,6 +99,8 @@ type OverrideHandler struct {
 	// Client is uncached: it creates SubjectAccessReviews.
 	Client      client.Client
 	ExemptUsers []string
+	// StorageExtensionsUser writes spec.schematic.id; the TalosCluster webhook limits it to that one write.
+	StorageExtensionsUser string
 }
 
 // SetupOverrideWebhookWithManager registers the check on the manager's webhook server.
@@ -107,7 +110,7 @@ func SetupOverrideWebhookWithManager(mgr ctrl.Manager, opts OverrideOptions) err
 		return fmt.Errorf("creating the uncached client: %w", err)
 	}
 
-	h := &OverrideHandler{Client: direct, ExemptUsers: opts.ExemptUsers}
+	h := &OverrideHandler{Client: direct, ExemptUsers: opts.ExemptUsers, StorageExtensionsUser: storageExtensionsUsername()}
 	mgr.GetWebhookServer().Register(overrideWebhookPath, &admission.Webhook{Handler: h})
 
 	return nil
@@ -464,6 +467,17 @@ func (h *OverrideHandler) handleCluster(ctx context.Context, req admission.Reque
 		overridelog.Info("spec.registries changed", "user", req.UserInfo.Username, "cluster", req.Name)
 	}
 
+	// The storage-extensions identity writes spec.schematic.id; the TalosCluster webhook limits it to that one write.
+	if imageSourceLoosened(&old, &updated) && (h.StorageExtensionsUser == "" || req.UserInfo.Username != h.StorageExtensionsUser) {
+		if r := h.require(ctx, req, ichorv1alpha1.ImageSourceVerb, "talosclusters", ichorv1alpha1.ImageSourceSubresource, req.Name,
+			fmt.Sprintf("setting or changing spec.imageFactoryURL or spec.schematic.id needs the %q verb on talosclusters/%s (ichor-admin holds it): "+
+				"they choose the installer image every node boots", ichorv1alpha1.ImageSourceVerb, ichorv1alpha1.ImageSourceSubresource)); r != nil {
+			return *r
+		}
+
+		overridelog.Info("the image source changed", "user", req.UserInfo.Username, "cluster", req.Name)
+	}
+
 	if ciliumValuesChanged(&old, &updated) {
 		if r := h.require(ctx, req, ichorv1alpha1.CiliumValuesVerb, "talosclusters", ichorv1alpha1.CiliumValuesSubresource, req.Name,
 			fmt.Sprintf("changing spec.cni.cilium.values needs the %q verb on talosclusters/%s (ichor-admin holds it): "+
@@ -508,6 +522,23 @@ const (
 	SecretReferencesVerb        = "update"
 	SecretReferencesSubresource = "secret-references"
 )
+
+// imageSourceLoosened reports whether updated sets spec.imageFactoryURL or spec.schematic.id to a value other
+// than old's that is not the default. Unset, or the stock factory and schematic, is the way back and is not listed.
+func imageSourceLoosened(old, updated *ichorv1alpha1.TalosCluster) bool {
+	schematic := func(c *ichorv1alpha1.TalosCluster) string {
+		if c.Spec.Schematic == nil {
+			return ""
+		}
+
+		return c.Spec.Schematic.ID
+	}
+
+	url, id := updated.Spec.ImageFactoryURL, schematic(updated)
+
+	return url != old.Spec.ImageFactoryURL && url != "" && url != ichorv1alpha1.DefaultImageFactoryURL ||
+		id != schematic(old) && id != "" && id != upgrade.DefaultSchematic
+}
 
 // registriesLoosened reports whether updated has a spec.registries entry that old does not hold unchanged
 // (everything on create). Dropping an entry, or just its authSecretRef, is not listed.

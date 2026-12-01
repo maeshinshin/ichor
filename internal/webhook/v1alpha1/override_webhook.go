@@ -37,6 +37,7 @@ import (
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/internal/etcdbackup"
 	"github.com/maeshinshin/ichor/pkg/deleteguard"
+	"github.com/maeshinshin/ichor/pkg/ichorconfig"
 	"github.com/maeshinshin/ichor/pkg/render"
 )
 
@@ -189,10 +190,7 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 
 	// A patch of Ichor v0.2 not migrated yet holds its settings in spec.documents: the migration to spec.config
 	// (ichor migrate patches, the installer) writes what is already there, so it is compared with that.
-	oldConfig := old.Spec.Config
-	if oldConfig == nil && len(old.Spec.Documents) > 0 {
-		oldConfig, _ = ichorv1alpha1.ConfigFromDocuments(old.Spec.Documents)
-	}
+	oldConfig := storedConfig(&old)
 
 	fields := ichorv1alpha1.NodeRootFieldsChanged(oldConfig, updated.Spec.Config)
 	verbReason := "setting or changing %s needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): " +
@@ -217,6 +215,17 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 	overridelog.Info("node-root fields changed", "user", req.UserInfo.Username, "patch", req.Name, "fields", fields)
 
 	return admission.Allowed("")
+}
+
+// storedConfig is the settings a stored patch holds, whether in spec.config or in the deprecated spec.documents.
+func storedConfig(p *ichorv1alpha1.TalosConfigPatch) *ichorconfig.Config {
+	if p.Spec.Config == nil && len(p.Spec.Documents) > 0 {
+		c, _ := ichorv1alpha1.ConfigFromDocuments(p.Spec.Documents)
+
+		return c
+	}
+
+	return p.Spec.Config
 }
 
 // retargeted reports whether a patch update changes which nodes the patch reaches.

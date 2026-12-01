@@ -39,6 +39,12 @@
 
 ### Fixes
 
+- A generated bundle passphrase is shown before any file is replaced, in `ichor secrets
+  encrypt` and in every command that saves a bundle. If sealing `retired-keys.yaml` (or
+  the final sync) failed, the bundle was already sealed under a passphrase nobody saw.
+  Running `ichor secrets encrypt` again on an encrypted bundle now seals a leftover
+  plaintext `retired-keys.yaml` when the passphrase is given, and otherwise says it is
+  still plaintext and which command to run.
 - The UI can start a schematic-only Talos upgrade: a Talos target equal to the running
   version no longer disables Review, and the plan says "nothing to do" when neither the
   version nor the schematic changes. A Kubernetes target equal to the running version is

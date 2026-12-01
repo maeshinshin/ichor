@@ -29,6 +29,7 @@ import (
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/pkg/deleteguard"
 	"github.com/maeshinshin/ichor/pkg/endpointguard"
+	"github.com/maeshinshin/ichor/pkg/render"
 	"github.com/maeshinshin/ichor/pkg/secureboot"
 )
 
@@ -149,6 +150,10 @@ func (v *TalosMachineCustomValidator) ValidateUpdate(ctx context.Context, oldObj
 		return nil, err
 	}
 
+	if err := v.checkRelabel(ctx, oldObj, newObj); err != nil {
+		return nil, err
+	}
+
 	if err := v.checkApprovalCap(ctx, oldObj, newObj); err != nil {
 		return nil, err
 	}
@@ -237,6 +242,58 @@ func (v *TalosMachineCustomValidator) checkApprover(ctx context.Context, oldObj,
 
 	if err := v.can(ctx, ichorv1alpha1.MachineApproveVerb, ichorv1alpha1.MachineApprovalSubresource, newObj); err != nil {
 		return fmt.Errorf("%s: %w", reason, err)
+	}
+
+	return nil
+}
+
+// checkRelabel stops spec.nodeLabels from being a way round the node-root gate (ADR 0176): a label change that
+// makes the machine newly match a selector-layer patch holding node-root fields needs the node-root verb, as
+// writing that patch would. The renderer matches a labelSelector against spec.nodeLabels only (render.selectorMatches).
+func (v *TalosMachineCustomValidator) checkRelabel(ctx context.Context, oldObj, newObj *ichorv1alpha1.TalosMachine) error {
+	if reflect.DeepEqual(oldObj.Spec.NodeLabels, newObj.Spec.NodeLabels) {
+		return nil
+	}
+
+	var patches ichorv1alpha1.TalosConfigPatchList
+	if err := v.APIReader.List(ctx, &patches, client.InNamespace(newObj.Namespace)); err != nil {
+		return fmt.Errorf("listing the patches to check the new labels: %w", err)
+	}
+
+	cluster := &ichorv1alpha1.TalosCluster{Name: newObj.Spec.ClusterRef.Name, Namespace: newObj.Namespace}
+
+	for i := range patches.Items {
+		p := patches.Items[i : i+1]
+		if p[0].Spec.Layer != "selector" || len(ichorv1alpha1.NodeRootFieldsChanged(nil, storedConfig(&p[0]))) == 0 {
+			continue
+		}
+
+		before, err := render.SelectPatches(cluster, oldObj, p)
+		if err != nil {
+			continue // an invalid selector matches nothing
+		}
+
+		after, err := render.SelectPatches(cluster, newObj, p)
+		if err != nil || len(after) == 0 || len(before) > 0 {
+			continue
+		}
+
+		var ok bool
+
+		if v.Can != nil {
+			var err error
+			if ok, err = v.Can(ctx, ichorv1alpha1.NodeRootFieldsVerb, "talosconfigpatches", ichorv1alpha1.NodeRootFieldsSubresource, p[0].Name, p[0].Namespace); err != nil {
+				return fmt.Errorf("cannot check the %q right on talosconfigpatches/%s: %w", ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource, err)
+			}
+		}
+
+		if !ok {
+			return fmt.Errorf("the new nodeLabels bring this machine under patch %q, which carries node-root fields (they run code or reach host paths "+
+				"and keys on every node it selects): you need the %q verb on talosconfigpatches/%s",
+				p[0].Name, ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
+		}
+
+		return nil
 	}
 
 	return nil

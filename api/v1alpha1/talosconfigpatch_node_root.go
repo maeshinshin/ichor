@@ -42,8 +42,9 @@ type NodeRootField struct {
 }
 
 // NodeRootFields is the list of fields only an admin may write. A whole subtree is gated at its root.
-// Not gated, on purpose: install.disk, cni.name, sysctls/sysfs/env/kernel (no host binary a patch can name), logging and
-// discovery (data leaves the node, nothing runs), network, disks, volumes, time, nodeLabels.
+// Not gated, on purpose: install.disk, cni.name, sysfs/env/kernel, the other sysctl keys (see NodeRootSysctlKeys),
+// logging and discovery (data leaves the node, nothing runs), the rest of network (nameservers is a residual risk, ADR 0176),
+// disks, volumes, time, nodeLabels.
 var NodeRootFields = []NodeRootField{
 	{"machine.staticPods", "a full PodSpec per node: privileged, hostPID, hostPath /"},
 	{"machine.containers", "runs a container with its own mounts and security context"},
@@ -54,6 +55,7 @@ var NodeRootFields = []NodeRootField{
 	{"machine.install.image", "chooses the installer image, so the OS that boots"},
 	{"machine.install.extraKernelArgs", "kernel command line, e.g. init= or security modules off"},
 	{"machine.install.extensions", "system extensions run as root on the node"},
+	{"machine.network.extraHostEntries", "pins a name to an address: redirects the host of a plain-HTTP registry mirror"},
 	{"machine.registries", "mirrors and registry TLS decide which image every node runs"},
 	{"machine.trustedRoots", "adds trusted CA roots to the node"},
 	{"machine.acceptedCAs", "a CA accepted for Talos API client certificates: mints os:admin"},
@@ -94,6 +96,22 @@ var NodeRootFields = []NodeRootField{
 	{"cluster.proxy.config", "kube-proxy configuration"},
 }
 
+// NodeRootSysctlKeys are the keys of machine.sysctls that make the kernel run a binary as root: gated one by one, the map
+// as a whole is not. A key is matched with its dots and slashes treated alike (net.ipv4.x and net/ipv4/x name one file).
+// Sources: Documentation/admin-guide/sysctl/kernel.rst (core_pattern: a leading '|' pipes the dump to a user space
+// helper; modprobe: the usermode helper run when the kernel requests a module; hotplug: path of the hotplug policy
+// agent) and kernel/reboot.c (poweroff_cmd: the command the kernel runs to power off). fs.rst lists no such key.
+var NodeRootSysctlKeys = []NodeRootField{
+	{"kernel.core_pattern", "a '|' pipes core dumps to a program run as root"},
+	{"kernel.modprobe", "the program the kernel runs as root to load a module"},
+	{"kernel.hotplug", "the program the kernel runs as root on a uevent"},
+	{"kernel.poweroff_cmd", "the command the kernel runs as root to power off"},
+}
+
+func sysctlKey(k string) string {
+	return strings.Join(strings.FieldsFunc(k, func(r rune) bool { return r == '.' || r == '/' }), ".")
+}
+
 // NodeRootFieldsChanged returns the paths of NodeRootFields that updated sets and old does not hold
 // with the same value. old is nil on create. A field that is removed, or left as it was, is not listed.
 func NodeRootFieldsChanged(old, updated *ichorconfig.Config) []string {
@@ -105,6 +123,23 @@ func NodeRootFieldsChanged(old, updated *ichorconfig.Config) []string {
 		n := configField(newTree, f.Path)
 		if n != nil && !reflect.DeepEqual(n, configField(oldTree, f.Path)) {
 			out = append(out, f.Path)
+		}
+	}
+
+	newSys, _ := configField(newTree, "machine.sysctls").(map[string]any)
+	oldSys, _ := configField(oldTree, "machine.sysctls").(map[string]any)
+
+	for _, f := range NodeRootSysctlKeys {
+		for k, v := range newSys {
+			unchanged := false
+
+			for ok, ov := range oldSys {
+				unchanged = unchanged || (sysctlKey(ok) == f.Path && ov == v)
+			}
+
+			if sysctlKey(k) == f.Path && !unchanged {
+				out = append(out, "machine.sysctls["+k+"]")
+			}
 		}
 	}
 

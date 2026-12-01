@@ -59,3 +59,32 @@ func TestNodeRootFieldsChanged(t *testing.T) {
 		t.Errorf("sysctls: %v", got)
 	}
 }
+
+func TestNodeRootSysctlKeys(t *testing.T) {
+	sys := func(kv ...string) *ichorconfig.Config {
+		m := map[string]string{}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+
+		return &ichorconfig.Config{Machine: &ichorconfig.Machine{Sysctls: m}}
+	}
+
+	for _, k := range []string{"kernel.core_pattern", "kernel/modprobe", "kernel.hotplug", "kernel.poweroff_cmd"} {
+		if got := NodeRootFieldsChanged(nil, sys(k, "|/x")); len(got) != 1 {
+			t.Errorf("%s: %v", k, got)
+		}
+	}
+
+	if got := NodeRootFieldsChanged(nil, sys("net.ipv4.ip_forward", "1")); len(got) != 0 {
+		t.Errorf("ip_forward: %v", got)
+	}
+
+	if got := NodeRootFieldsChanged(sys("kernel.core_pattern", "a"), sys("kernel.core_pattern", "a", "net.core.somaxconn", "2")); len(got) != 0 {
+		t.Errorf("unchanged key: %v", got)
+	}
+
+	if got := NodeRootFieldsChanged(sys("kernel.core_pattern", "a"), sys("kernel.core_pattern", "b")); len(got) != 1 {
+		t.Errorf("changed key: %v", got)
+	}
+}

@@ -71,6 +71,10 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
 
 ### Fixes
 
+- Setting or changing a TalosCluster's `spec.imageFactoryURL` or `spec.schematic.id` needs
+  `update` on `talosclusters/image-source`, which only `ichor-admin` holds. They choose the
+  installer image every node boots, so an operator could point the factory at their own host
+  and start a Talos upgrade. Unsetting them, or the stock values, needs nothing.
 - A generated bundle passphrase is shown before any file is replaced, in `ichor secrets
   encrypt` and in every command that saves a bundle. If sealing `retired-keys.yaml` (or
   the final sync) failed, the bundle was already sealed under a passphrase nobody saw.

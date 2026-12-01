@@ -2,8 +2,23 @@
 
 ## Unreleased
 
+### Security
+
+- **An operator could reach root on every node through a `TalosConfigPatch`.** The
+  built-in `ichor-operator` role could write static pods (a privileged pod with a host
+  path of `/`), inline manifests, API-server arguments and other node-root fields, and
+  the controller renders them onto every node. Writing those fields now needs `update`
+  on `talosconfigpatches/node-root-fields`, which only `ichor-admin` holds (ADR 0176).
+
 ### Behaviour change
 
+- **Operators need an admin for static pods, inline manifests and the other node-root
+  patch fields.** The webhook refuses a `TalosConfigPatch` create or update by a user
+  without the verb when it sets or changes `machine.staticPods`, `machine.files`,
+  `machine.registries`, `cluster.inlineManifests`, `cluster.extraManifests`, the
+  control-plane `extraArgs`, `extraVolumes`, `env` and `image`, and the other fields in
+  ADR 0176. Editing or deleting a patch that already holds them, leaving them as they
+  are, needs nothing. A custom role that wrote these fields must be granted the verb.
 - **Every Ichor object lives in the controller's namespace.** The validating webhook
   refuses to create a `TalosCluster`, `TalosMachine`, `TalosConfigPatch`,
   `TalosOperation`, `TalosEtcdBackup`, `TalosStorage`, `TalosCredentialRequest`,

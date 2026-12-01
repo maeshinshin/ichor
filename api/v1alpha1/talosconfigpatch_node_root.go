@@ -40,7 +40,7 @@ type NodeRootField struct {
 }
 
 // NodeRootFields is the list of fields only an admin may write. A whole subtree is gated at its root.
-// Not gated, on purpose: sysctls/sysfs/env/kernel (no host binary a patch can name), logging and
+// Not gated, on purpose: install.disk, cni.name, sysctls/sysfs/env/kernel (no host binary a patch can name), logging and
 // discovery (data leaves the node, nothing runs), network, disks, volumes, time, nodeLabels.
 var NodeRootFields = []NodeRootField{
 	{"machine.staticPods", "a full PodSpec per node: privileged, hostPID, hostPath /"},
@@ -49,7 +49,9 @@ var NodeRootFields = []NodeRootField{
 	{"machine.files", "writes files on the host"},
 	{"machine.etcFiles", "writes files under /etc on the host"},
 	{"machine.udev", "udev rules can run programs"},
-	{"machine.install", "chooses the installer image, so the OS and kernel arguments"},
+	{"machine.install.image", "chooses the installer image, so the OS that boots"},
+	{"machine.install.extraKernelArgs", "kernel command line, e.g. init= or security modules off"},
+	{"machine.install.extensions", "system extensions run as root on the node"},
 	{"machine.registries", "mirrors and registry TLS decide which image every node runs"},
 	{"machine.trustedRoots", "adds trusted CA roots to the node"},
 	{"machine.acceptedCAs", "a CA accepted for Talos API client certificates: mints os:admin"},
@@ -64,7 +66,7 @@ var NodeRootFields = []NodeRootField{
 	{"machine.kubelet.config", "kubelet configuration: authentication, authorisation, static pod paths"},
 	{"cluster.acceptedCAs", "a CA accepted for Kubernetes API client certificates: mints cluster-admin"},
 	{"cluster.etcd", "etcd image, arguments and CA key pair"},
-	{"cluster.network.cni", "a CNI manifest URL is applied to the cluster with cluster-admin rights"},
+	{"cluster.network.cni.urls", "a CNI manifest URL is applied to the cluster with cluster-admin rights"},
 	{"cluster.externalCloudProvider", "manifest URLs are applied to the cluster with cluster-admin rights"},
 	{"cluster.inlineManifests", "arbitrary manifests applied to the cluster with cluster-admin rights"},
 	{"cluster.extraManifests", "manifest URLs applied to the cluster with cluster-admin rights"},

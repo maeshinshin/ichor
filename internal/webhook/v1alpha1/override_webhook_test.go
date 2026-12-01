@@ -146,4 +146,39 @@ var _ = Describe("Override webhook", func() {
 			Expect(removeFinalizer(asUser(testControllerUser))).To(Succeed())
 		})
 	})
+
+	Context("on a live object", func() {
+		BeforeEach(func() {
+			var m ichorv1alpha1.TalosMachine
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(machine), &m)).To(Succeed())
+			m.Finalizers = []string{testFinalizer}
+			Expect(k8sClient.Update(ctx, &m)).To(Succeed())
+		})
+
+		strip := func(cl client.Client) error {
+			var m ichorv1alpha1.TalosMachine
+			Expect(cl.Get(ctx, client.ObjectKeyFromObject(machine), &m)).To(Succeed())
+			m.Finalizers = nil
+
+			return cl.Update(ctx, &m)
+		}
+
+		It("refuses dropping the finalizer without the verb", func() {
+			err := strip(asUser(plainUser))
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("finalizer"))
+		})
+
+		It("admits dropping it with the verb", func() {
+			Expect(strip(asUser(glassUser))).To(Succeed())
+		})
+
+		It("admits a plain user adding a finalizer and editing another field", func() {
+			var m ichorv1alpha1.TalosMachine
+			Expect(asUser(plainUser).Get(ctx, client.ObjectKeyFromObject(machine), &m)).To(Succeed())
+			m.Finalizers = append(m.Finalizers, "example.com/other")
+			m.Spec.Hostname = "changed"
+			Expect(asUser(plainUser).Update(ctx, &m)).To(Succeed())
+		})
+	})
 })

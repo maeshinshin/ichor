@@ -87,9 +87,7 @@ func runSecretsEncrypt(path string, stdout, stderr io.Writer) error {
 	}
 
 	if isEncryptedBundle(plain) {
-		_, err = fmt.Fprintf(stdout, "%s is already encrypted; nothing to do.\n", path)
-
-		return err
+		return sealLeftoverRetiredKeys(path, plain, stdout)
 	}
 
 	// Refuse something that is not a bundle, so a wrong --file is not turned into an unreadable file.
@@ -120,6 +118,11 @@ func runSecretsEncrypt(path string, stdout, stderr io.Writer) error {
 		return errors.New("the sealed copy did not open back to the original; the file was not changed")
 	}
 
+	// Shown before any file is replaced: a later failure must not leave a sealed bundle under a passphrase nobody saw.
+	if generated {
+		announceBundlePassphrase(stderr, path, pass)
+	}
+
 	if err := writeFileAtomic(path, sealed); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
@@ -128,11 +131,37 @@ func runSecretsEncrypt(path string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	if generated {
-		announceBundlePassphrase(stderr, path, pass)
+	_, err = fmt.Fprintf(stdout, "Encrypted %s. Keep the passphrase with your other backups.\n", path)
+
+	return err
+}
+
+// sealLeftoverRetiredKeys handles a bundle that is already encrypted: a plaintext retired-keys.yaml beside it
+// (an earlier run failed after sealing the bundle) is sealed under the bundle's passphrase, when one is
+// available from the flag, the environment or the terminal. Otherwise it says so and names the command.
+func sealLeftoverRetiredKeys(path string, sealedBundle []byte, stdout io.Writer) error {
+	retired, rErr := os.ReadFile(retiredFilePath(path))
+	if rErr != nil || isEncryptedBundle(retired) {
+		_, err := fmt.Fprintf(stdout, "%s is already encrypted; nothing to do.\n", path)
+
+		return err
 	}
 
-	_, err = fmt.Fprintf(stdout, "Encrypted %s. Keep the passphrase with your other backups.\n", path)
+	pass, err := readBundlePassphrase(path)
+	if err == nil {
+		_, err = openBundleBytes(sealedBundle, pass)
+	}
+
+	if err != nil {
+		return fmt.Errorf("%s is encrypted but %s is still plaintext (%w); to seal it run: ichor secrets encrypt --file %s with --bundle-passphrase-file PATH or $%s set",
+			path, retiredFilePath(path), err, path, bundlePassphraseEnv)
+	}
+
+	if err := sealRetiredKeysNextTo(path, pass); err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(stdout, "%s is already encrypted; sealed %s under the same passphrase.\n", path, retiredFilePath(path))
 
 	return err
 }

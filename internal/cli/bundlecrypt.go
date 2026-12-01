@@ -317,6 +317,11 @@ func saveSealedBundle(cluster string, bundle *secrets.Bundle, plaintext, reuseEx
 		return "", err
 	}
 
+	// Shown before the file is replaced: a failure after the rename must not lose the passphrase.
+	if generated {
+		announceBundlePassphrase(stderr, target, pass)
+	}
+
 	path, err := saveBundleFile(cluster, bundle, pass)
 	if err != nil {
 		return "", err
@@ -326,10 +331,7 @@ func saveSealedBundle(cluster string, bundle *secrets.Bundle, plaintext, reuseEx
 		sealedThisRun[path] = pass
 	}
 
-	switch {
-	case generated:
-		announceBundlePassphrase(stderr, path, pass)
-	case pass == "":
+	if pass == "" {
 		_, _ = fmt.Fprintf(stderr, "ichor: warning: %s is stored unencrypted (--bundle-plaintext); anyone who can read it holds every CA key of the cluster\n", path)
 	}
 

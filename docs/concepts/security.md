@@ -55,7 +55,7 @@ whether the caller holds one.
 |---|---|---|
 | `start` on `talosoperations/ca-rotation`, `key-rotation`, `etcd-restore`, `node-reset`, `node-shutdown`, `shutdown` | Starting an operation that can take the cluster down or rewind it | admin |
 | `update` on `talosclusters/cilium-values` | Changing the Cilium Helm values | admin |
-| `update` on `talosconfigpatches/node-root-fields` | Setting or changing a patch field that runs code or reaches host paths, keys or the control plane on every node it selects (`machine.staticPods`, `cluster.inlineManifests`, `cluster.apiServer.extraArgs`, ...; ADR 0176) | admin |
+| `update` on `talosconfigpatches/node-root-fields` | Setting or changing a patch field that runs code or reaches host paths, keys or the control plane on every node it selects (`machine.staticPods`, `cluster.inlineManifests`, `cluster.apiServer.extraArgs`, `machine.network.extraHostEntries`, the helper sysctls such as `kernel.core_pattern`, ...), and retargeting such a patch or relabelling a machine under it (ADR 0176) | admin |
 | `update` on `talosclusters/secret-references` and the like | Setting or changing a field that names a Secret, which the controller reads with its own rights | admin |
 | `update` on `talosclusters/authentication`, `ichorusers/password` | Trust configuration and user passwords | admin |
 | `update` on `ichorinstallations/version` and `/settings` | Upgrading Ichor, changing its runtime settings | admin |

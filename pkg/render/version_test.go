@@ -33,6 +33,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	auditv1 "k8s.io/apiserver/pkg/apis/audit/v1"
+	kubeletv1 "k8s.io/kubelet/config/v1"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/pkg/ichorconfig"
@@ -54,8 +56,8 @@ const (
 
 	kubeProxyReplaced = "replaced"
 
-	pinnedVersion     = 3
-	pinnedFingerprint = "sha256:227ea1c8854b477f407587f7757fd7c462c084f48c436a299f5436972fa89433"
+	pinnedVersion     = 4
+	pinnedFingerprint = "sha256:37317aae2fdd310eeda658e9257ee70910ba87e83f42fa6ab98dfeda026ee5c6"
 )
 
 // leaves flattens a YAML stream into "doc<n>.path" -> value.
@@ -268,7 +270,17 @@ func fingerprintCases(t *testing.T, newBundle func(contract, shift string) *secr
 		out = append(out, fingerprintCase{name, c, m, a, b, patches, sys})
 	}
 
-	add("cp", fingerprintCluster(), fingerprintMachine(roleControlPlane, diskByID), fingerprintSystem(), sysctl)
+	// Typed content with an empty TypeMeta: the substitution table fills apiVersion and kind, so these pin that.
+	add("cp", fingerprintCluster(), fingerprintMachine(roleControlPlane, diskByID), fingerprintSystem(), sysctl,
+		configPatch("audit", &ichorconfig.Config{Cluster: &ichorconfig.Cluster{ApiServer: &ichorconfig.ClusterApiServer{
+			AuditPolicy: &auditv1.Policy{Rules: []auditv1.PolicyRule{{Level: auditv1.LevelMetadata}}},
+		}}}),
+		configPatch("credentials", &ichorconfig.Config{Machine: &ichorconfig.Machine{Kubelet: &ichorconfig.MachineKubelet{
+			CredentialProviderConfig: &kubeletv1.CredentialProviderConfig{Providers: []kubeletv1.CredentialProvider{{
+				Name: "p", MatchImages: []string{"*.example.com"}, APIVersion: "credentialprovider.kubelet.k8s.io/v1",
+				DefaultCacheDuration: &metav1.Duration{Duration: time.Minute},
+			}}},
+		}}}))
 	add("worker", fingerprintCluster(), fingerprintMachine(roleWorker, diskWWID), fingerprintSystem(), sysctl)
 	add("cp-status", statusDriven, fingerprintMachine(roleControlPlane, diskSerial), fingerprintSystem())
 	add("worker-api-access", fingerprintCluster(), fingerprintMachine(roleWorker, diskDev), fingerprintSystem(),

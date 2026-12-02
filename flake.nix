@@ -64,8 +64,6 @@
               actionlint # syntax check of .github/workflows
               shellcheck # lints hack/*.sh and the shell steps actionlint finds in the workflows
               yq-go # hack/bump-cilium-patch.sh reads the Cilium Helm index and chart values with it
-              qemu
-              cni-plugins
               nodejs
               chromium # headless screenshots of the UI (hack/ui-shots.mjs, make ui-shots)
               drawio # exports the docs diagrams to SVG (make docs-diagrams)

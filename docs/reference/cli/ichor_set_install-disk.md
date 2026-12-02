@@ -31,7 +31,7 @@ ichor set install-disk NODE --install-disk DISK [--install-image REF] [flags]
   -h, --help                     help for install-disk
       --ichor-namespace string   namespace Ichor is installed in (where ichor-ui runs and the secrets bundle lives) (default "ichor-system")
       --install-disk string      system disk Talos installs onto: "wwid:ID", "serial:SERIAL", a /dev/disk/by-id/ path, a bus path such as /pci0000:00/..., or a device path such as /dev/sda
-      --install-image string     installer image (default: the cluster's)
+      --install-image string     installer image (default: the cluster's; any other image needs update on talosconfigpatches/node-root-fields, ADR 0176)
       --local                    do not use ichor-ui; compute from the Kubernetes API directly
       --override                 incident only: override a safety check (reset a node, restore etcd, reboot or shut down the last worker, an upgrade the compatibility table refuses); needs the override RBAC verb on the resource; implies --local
       --tls-server-name string   name on ichor-ui's serving certificate, when it is not the Service's DNS name (<service>.<namespace>.svc)

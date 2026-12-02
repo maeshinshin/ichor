@@ -396,11 +396,13 @@ func approveRightHint(ctx context.Context, err error) string {
 // withInstallerImage names the installer image of install when the caller left it empty: the installer of the
 // cluster's schematic and Talos version, its SecureBoot variant when the cluster's mode is not Off. Talos refuses
 // an empty image unless the node booted an Image Factory asset, so every install target this server writes names
-// one. An image the caller named is kept. A cluster that cannot be read is an error, not a silent empty image.
+// one. An image the caller named is kept, but one other than the cluster's own installer needs update on
+// talosconfigpatches/node-root-fields (ADR 0176), asked here before anything is written. A cluster that cannot be
+// read is an error, not a silent empty image.
 func (s *Server) withInstallerImage(
 	ctx context.Context, m *ichorv1alpha1.TalosMachine, install *ichorv1alpha1.TalosMachineInstall,
 ) (*ichorv1alpha1.TalosMachineInstall, error) {
-	if install == nil || install.Image != "" {
+	if install == nil {
 		return install, nil
 	}
 
@@ -410,11 +412,33 @@ func (s *Server) withInstallerImage(
 	if err != nil {
 		// loadCluster has already chosen the code (NotFound, PermissionDenied, or Internal for a failed read).
 		return nil, connect.NewError(connect.CodeOf(err), fmt.Errorf(
-			"node %q names no install image, so Ichor takes the installer from its cluster %q, which could not be read (%v); "+
-				"make that cluster readable, or name the install image with --install-image", m.Name, key, err))
+			"node %q: its cluster %q could not be read (%v), so Ichor can neither take the installer from it nor tell whether "+
+				"the install image you named is its own; make that cluster readable", m.Name, key, err))
 	}
 
-	install.Image = secureboot.ClusterInstallerImage(c, secureboot.Mode(c.Spec.Security) != ichorv1alpha1.SecureBootOff)
+	if install.Image == "" {
+		install.Image = secureboot.ClusterInstallerImage(c, secureboot.Mode(c.Spec.Security) != ichorv1alpha1.SecureBootOff)
+
+		return install, nil
+	}
+
+	if install.Image == secureboot.ClusterInstallerImage(c, false) || install.Image == secureboot.ClusterInstallerImage(c, true) ||
+		m.Spec.Install != nil && m.Spec.Install.Image == install.Image {
+		return install, nil
+	}
+
+	ok, err := s.may(ctx, ichorv1alpha1.NodeRootFieldsVerb, m.Namespace, "talosconfigpatches", ichorv1alpha1.NodeRootFieldsSubresource, "")
+	if err != nil {
+		return nil, err
+	}
+
+	if !ok {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf(
+			"the install image %q is not the installer of cluster %q: a node installs whatever OS it names, with the cluster's configuration, "+
+				"so only an administrator may set it: you need the %q verb on talosconfigpatches/%s (ichor-admin holds it, ADR 0176); "+
+				"nothing was written, and leaving the image out installs the cluster's own",
+			install.Image, key.Name, ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource))
+	}
 
 	return install, nil
 }

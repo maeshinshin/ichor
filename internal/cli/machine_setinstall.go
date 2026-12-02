@@ -81,6 +81,6 @@ func init() {
 
 	f := setInstallDiskCmd.Flags()
 	f.StringVar(&setInstallDiskOpts.Disk, "install-disk", "", "system disk Talos installs onto: "+installDiskUsage)
-	f.StringVar(&setInstallDiskOpts.Image, "install-image", "", "installer image (default: the cluster's)")
+	f.StringVar(&setInstallDiskOpts.Image, "install-image", "", "installer image (default: the cluster's; any other image needs update on talosconfigpatches/node-root-fields, ADR 0176)")
 	_ = setInstallDiskCmd.MarkFlagRequired("install-disk")
 }

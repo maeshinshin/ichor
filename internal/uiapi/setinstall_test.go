@@ -22,7 +22,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	authv1 "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
@@ -124,7 +126,10 @@ func TestSetMachineInstallNamesTheInstallerImage(t *testing.T) {
 			m.Spec.Role = roleWorker
 			k8s := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(m, testInstallCluster(tc.mode)).WithStatusSubresource(m).Build()
 
-			if _, err := (&Server{Client: k8s}).SetMachineInstall(context.Background(),
+			var asked []authv1.ResourceAttributes
+
+			srv := &Server{Client: k8s, Impersonate: func(Identity) (client.Client, error) { return reviewing(k8s, true, &asked), nil }}
+			if _, err := srv.SetMachineInstall(asUser(context.Background()),
 				installReq(&pb.MachineInstall{Disk: &pb.MachineDisk{Wwid: "w"}, Image: tc.image})); err != nil {
 				t.Fatal(err)
 			}
@@ -153,7 +158,7 @@ func TestSetMachineInstallNamesTheInstallerImage(t *testing.T) {
 		t.Fatalf("want NotFound for an absent cluster, got %v", err)
 	}
 
-	if msg := err.Error(); !strings.Contains(msg, `cluster "default/c"`) || !strings.Contains(msg, "--install-image") {
+	if msg := err.Error(); !strings.Contains(msg, `cluster "default/c"`) || !strings.Contains(msg, "readable") {
 		t.Fatalf("message does not name the cluster and the way out: %q", msg)
 	}
 }

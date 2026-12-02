@@ -58,6 +58,7 @@ whether the caller holds one.
 | `update` on `talosclusters/registries` | Adding or changing an entry of `spec.registries`, since a mirror endpoint decides which image every node pulls; removing an entry needs nothing (ADR 0176) | admin |
 | `update` on `talosclusters/image-source` | Setting or changing `spec.imageFactoryURL` or `spec.schematic.id`, since they choose the installer image every node boots; unsetting them, or the stock values, needs nothing (ADR 0176) | admin |
 | `update` on `talosconfigpatches/node-root-fields` | Setting or changing a patch field that runs code or reaches host paths, keys or the control plane on every node it selects (`machine.staticPods`, `cluster.inlineManifests`, `cluster.apiServer.extraArgs`, `machine.network.extraHostEntries`, the helper sysctls such as `kernel.core_pattern`, ...), retargeting such a patch or relabelling a machine under it, and setting a machine's `spec.install.image` to anything but its cluster's own installer (ADR 0176) | admin |
+| `update` on `talosmachines/endpoint` | Setting `spec.endpoint` to an address that `spec.discovery` does not declare | admin |
 | `update` on `talosclusters/secret-references` and the like | Setting or changing a field that names a Secret, which the controller reads with its own rights | admin |
 | `update` on `talosclusters/authentication`, `ichorusers/password` | Trust configuration and user passwords | admin |
 | `update` on `ichorinstallations/version` and `/settings` | Upgrading Ichor, changing its runtime settings | admin |

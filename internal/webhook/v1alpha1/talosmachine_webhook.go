@@ -38,7 +38,9 @@ var talosmachinelog = logf.Log.WithName("talosmachine-resource")
 // SetupTalosMachineWebhookWithManager registers the webhook for TalosMachine in the manager.
 func SetupTalosMachineWebhookWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr, &ichorv1alpha1.TalosMachine{}).
-		WithValidator(&TalosMachineCustomValidator{APIReader: mgr.GetAPIReader(), Can: rightCheckFor(mgr.GetClient())}).
+		WithValidator(&TalosMachineCustomValidator{
+			APIReader: mgr.GetAPIReader(), Can: rightCheckFor(mgr.GetClient()), ControllerUser: controllerUsername(),
+		}).
 		Complete()
 }
 
@@ -63,6 +65,8 @@ type TalosMachineCustomValidator struct {
 	// and override on the machine for the last-worker guard.
 	// nil means nobody does.
 	Can RightCheck
+	// ControllerUser is the controller's own username; it is never asked for the install-image right.
+	ControllerUser string
 }
 
 // ValidateCreate implements webhook.CustomValidator so a webhook will be registered for the type TalosMachine.
@@ -79,6 +83,10 @@ func (v *TalosMachineCustomValidator) ValidateCreate(ctx context.Context, obj *i
 	}
 
 	if err := v.checkApprover(ctx, nil, obj); err != nil {
+		return nil, err
+	}
+
+	if err := v.checkInstallImage(ctx, nil, obj); err != nil {
 		return nil, err
 	}
 
@@ -151,6 +159,10 @@ func (v *TalosMachineCustomValidator) ValidateUpdate(ctx context.Context, oldObj
 	}
 
 	if err := v.checkRelabel(ctx, oldObj, newObj); err != nil {
+		return nil, err
+	}
+
+	if err := v.checkInstallImage(ctx, oldObj, newObj); err != nil {
 		return nil, err
 	}
 
@@ -242,6 +254,52 @@ func (v *TalosMachineCustomValidator) checkApprover(ctx context.Context, oldObj,
 
 	if err := v.can(ctx, ichorv1alpha1.MachineApproveVerb, ichorv1alpha1.MachineApprovalSubresource, newObj); err != nil {
 		return fmt.Errorf("%s: %w", reason, err)
+	}
+
+	return nil
+}
+
+// checkInstallImage keeps spec.install.image, the per-machine form of machine.install.image, behind the node-root
+// verb (ADR 0176): an image other than the cluster's own installer (stock or SecureBoot variant) makes the node
+// install an OS of the writer's choosing with the cluster's configuration. Empty, the default and an unchanged
+// image need no verb. A cluster that cannot be read refuses.
+func (v *TalosMachineCustomValidator) checkInstallImage(ctx context.Context, oldObj, newObj *ichorv1alpha1.TalosMachine) error {
+	if newObj.Spec.Install == nil || newObj.Spec.Install.Image == "" {
+		return nil
+	}
+
+	image := newObj.Spec.Install.Image
+	if oldObj != nil && oldObj.Spec.Install != nil && oldObj.Spec.Install.Image == image && sameCluster(oldObj, newObj) {
+		return nil
+	}
+
+	req, err := admission.RequestFromContext(ctx)
+	if err == nil && v.ControllerUser != "" && req.UserInfo.Username == v.ControllerUser {
+		return nil
+	}
+
+	cluster, err := v.getCluster(ctx, newObj)
+	if err != nil {
+		return fmt.Errorf("spec.install.image %q needs the cluster's default installer to compare with, and cluster %q could not be read: %w",
+			image, newObj.Spec.ClusterRef.Name, err)
+	}
+
+	if cluster != nil && (image == secureboot.ClusterInstallerImage(cluster, false) || image == secureboot.ClusterInstallerImage(cluster, true)) {
+		return nil
+	}
+
+	var ok bool
+
+	if v.Can != nil {
+		if ok, err = v.Can(ctx, ichorv1alpha1.NodeRootFieldsVerb, "talosconfigpatches", ichorv1alpha1.NodeRootFieldsSubresource, "", newObj.Namespace); err != nil {
+			return fmt.Errorf("cannot check the %q right on talosconfigpatches/%s: %w", ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource, err)
+		}
+	}
+
+	if !ok {
+		return fmt.Errorf("spec.install.image %q is not the installer of cluster %q: a node installs whatever OS it names, with the cluster's configuration, "+
+			"so only an administrator may set it: you need the %q verb on talosconfigpatches/%s (ADR 0176)",
+			image, newObj.Spec.ClusterRef.Name, ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
 	}
 
 	return nil

@@ -23,8 +23,8 @@ func TestCustomInstallImageNeedsTheNodeRootVerb(t *testing.T) {
 		allowed     bool
 		wantDenied  bool
 	}{
-		{"custom, no right", "evil.example/installer:v1.14.0", false, true},
-		{"custom, admin", "evil.example/installer:v1.14.0", true, false},
+		{"custom, no right", "evil.example/installer:v1.14.1", false, true},
+		{"custom, admin", "evil.example/installer:v1.14.1", true, false},
 		{"empty, no right", "", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestCustomInstallImageNeedsTheNodeRootVerb(t *testing.T) {
 
 			_, err := s.ApproveMachine(asUser(context.Background()), connect.NewRequest(&pb.ApproveMachineRequest{
 				Machine: objectRef(testNS, "m1"), Role: pb.MachineRole_MACHINE_ROLE_WORKER,
-				Install: &pb.MachineInstall{Disk: &pb.MachineDisk{DevPath: "/dev/vda"}, Image: tc.image},
+				Install: &pb.MachineInstall{Disk: &pb.MachineDisk{Wwid: "naa.1"}, Image: tc.image},
 			}))
 
 			if tc.wantDenied {

@@ -98,7 +98,7 @@ func TestApproveAndSetInstallDiskRefuseACustomImageWithoutTheNodeRootVerb(t *tes
 	c, k8s := freshClientsReviewing(t, []client.Object{strongMachine(), cluster}, false)
 
 	err := runMachineApprove(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, "strong",
-		machineApproveOptions{Role: testRoleWorker, InstallDisk: "wwid:naa.1", InstallImage: "evil.example/installer:v1.14.0"})
+		machineApproveOptions{Role: testRoleWorker, InstallDisk: setDiskWWID, InstallImage: "evil.example/installer:v1.14.0"})
 	if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "talosconfigpatches/node-root-fields") ||
 		getMachine(t, k8s, "strong").Spec.IsApproved() {
 		t.Fatalf("approve with a custom image: want a refusal naming the verb and no write, got %v", err)
@@ -106,7 +106,7 @@ func TestApproveAndSetInstallDiskRefuseACustomImageWithoutTheNodeRootVerb(t *tes
 
 	own := secureboot.ClusterInstallerImage(cluster, false)
 	if err := runMachineApprove(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, "strong",
-		machineApproveOptions{Role: testRoleWorker, InstallDisk: "wwid:naa.1", InstallImage: own}); err != nil {
+		machineApproveOptions{Role: testRoleWorker, InstallDisk: setDiskWWID, InstallImage: own}); err != nil {
 		t.Fatalf("the cluster's own installer needs no right: %v", err)
 	}
 

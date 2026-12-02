@@ -45,6 +45,7 @@ import (
 	"github.com/maeshinshin/ichor/pkg/reclaim"
 	"github.com/maeshinshin/ichor/pkg/release"
 	"github.com/maeshinshin/ichor/pkg/render"
+	"github.com/maeshinshin/ichor/pkg/secureboot"
 )
 
 // ciliumPreflight runs the read-only takeover preconditions (cilium.Preflight).
@@ -456,6 +457,10 @@ func (st *adoptState) planPhase(ctx context.Context, deps adoptDeps) (*adoptPlan
 	}
 
 	if err := checkNodeRootRight(ctx, deps.K8s, st.cluster.Namespace, pl.patches); err != nil {
+		return nil, err
+	}
+
+	if err := checkInstallImageRight(ctx, deps.K8s, st.cluster, pl.writable); err != nil {
 		return nil, err
 	}
 
@@ -1804,6 +1809,40 @@ func checkNodeRootRight(ctx context.Context, c client.Client, namespace string, 
 		return fmt.Errorf("adopt: the node's configuration needs patch fields (%s) that only an administrator may write: "+
 			"it needs the %q verb on talosconfigpatches/%s (ichor-admin holds it, ADR 0176); nothing was written",
 			strings.Join(slices.Compact(slices.Sorted(slices.Values(fields))), ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
+	}
+
+	return nil
+}
+
+// checkInstallImageRight refuses, before anything is written, a plan whose TalosMachines carry an installer
+// image other than the cluster's own when the identity of --kubeconfig lacks the node-root verb the machine
+// webhook asks for it (ADR 0176): machines are created after the cluster, so it would fail half-way.
+func checkInstallImageRight(ctx context.Context, c client.Client, cluster *ichorv1alpha1.TalosCluster, nodes []*adoptNode) error {
+	var foreign []string
+
+	for _, n := range nodes {
+		if inst := n.M.Spec.Install; inst != nil && inst.Image != "" &&
+			inst.Image != secureboot.ClusterInstallerImage(cluster, false) && inst.Image != secureboot.ClusterInstallerImage(cluster, true) {
+			foreign = append(foreign, inst.Image)
+		}
+	}
+
+	if len(foreign) == 0 {
+		return nil
+	}
+
+	ssar := &authzv1.SelfSubjectAccessReview{Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
+		Namespace: cluster.Namespace, Verb: ichorv1alpha1.NodeRootFieldsVerb, Group: ichorv1alpha1.GroupVersion.Group,
+		Resource: "talosconfigpatches", Subresource: ichorv1alpha1.NodeRootFieldsSubresource,
+	}}}
+	if err := c.Create(ctx, ssar); err != nil {
+		return fmt.Errorf("adopt: checking the right to write an installer image: %w", err)
+	}
+
+	if !ssar.Status.Allowed {
+		return fmt.Errorf("adopt: the nodes install from images other than the cluster's own (%s), and only an administrator may set them: "+
+			"it needs the %q verb on talosconfigpatches/%s (ichor-admin holds it, ADR 0176); nothing was written",
+			strings.Join(slices.Compact(slices.Sorted(slices.Values(foreign))), ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
 	}
 
 	return nil

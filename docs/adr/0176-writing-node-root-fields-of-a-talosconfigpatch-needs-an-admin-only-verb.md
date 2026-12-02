@@ -141,3 +141,7 @@ Setting or changing either field to a value other than the default now needs `up
 Setting or changing `spec.install.image` to a value other than the cluster's default installer now needs `update` on `talosconfigpatches/node-root-fields`. The default is `secureboot.ClusterInstallerImage(cluster, secureBoot)` for the machine's cluster, read by `TalosMachineCustomValidator.checkInstallImage`; both the stock and the SecureBoot variant count, since each is the cluster's own installer. An empty image, the default and an unchanged image need no verb. A cluster that cannot be read refuses; a missing cluster has no default, so any image needs the verb. The controller is exempt as for the other gates. The refusal names the field and the verb.
 
 `ichor approve node --install-image` and `ichor set install-disk --install-image` reach the same check in ichor-ui's API, which asks the caller's rights first and writes nothing without them; the UI shows the refusal in the approve dialog's error alert.
+
+## Amendment 2026-12-02: documents that cannot be converted
+
+A stored `spec.documents` patch whose documents Ichor cannot convert to `spec.config` renders as stored, so it counts as holding node-root fields: retargeting it, or relabelling a machine into it, needs the verb. An administrator must retarget it or migrate it by hand.

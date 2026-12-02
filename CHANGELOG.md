@@ -1,5 +1,68 @@
 # Changelog
 
+## v0.3.9 (2026-12-02)
+
+A patch release of fixes to v0.3.8. No CRD field is added or removed.
+
+### Behaviour change
+
+- **Operators need an admin for the node-root fields of a `TalosConfigPatch`.** Setting or
+  changing static pods, inline manifests, API-server arguments and the other node-root
+  fields in ADR 0176 now needs `update` on `talosconfigpatches/node-root-fields`, which only
+  `ichor-admin` holds. Retargeting a patch that holds those fields needs it too, and so
+  does a patch whose documents cannot be converted to `spec.config`: it counts as holding
+  them, and an administrator must retarget or migrate it by hand. Editing or deleting a
+  patch that already holds them, leaving them as they are, needs nothing. A custom role
+  that wrote these fields must be granted the verb.
+- **Changing a TalosCluster's `spec.registries` needs `update` on
+  `talosclusters/registries`**, held by `ichor-admin` only.
+- **Setting or changing `spec.imageFactoryURL` or `spec.schematic.id` needs `update` on
+  `talosclusters/image-source`**, held by `ichor-admin` only. Unsetting them, or the stock
+  values, needs nothing.
+- **A machine install image other than the cluster's own needs the node-root verb**
+  (`update` on `talosconfigpatches/node-root-fields`), in `ichor approve node
+  --install-image`, in the UI and on a TalosMachine write.
+- **An operator who relabels a machine (`spec.nodeLabels`), or moves it to another cluster,
+  under a gated selector patch needs the node-root verb.**
+- **`ichor approve node --label` now merges the given labels with the machine's existing
+  node labels** instead of replacing them.
+- **Dropping an Ichor finalizer from a live object needs override.** The webhook refuses it
+  without the override right.
+- **Render version 4.** Audit policies and credential-provider configs with an empty
+  TypeMeta now render `apiVersion` and `kind`, so the rendered bytes change for the same
+  CRs.
+
+### Fixes
+
+- **An operator could reach root on every node through a `TalosConfigPatch`.** The
+  built-in `ichor-operator` role could write static pods (a privileged pod with a host
+  path of `/`), inline manifests, API-server arguments and other node-root fields, and
+  the controller renders them onto every node. Writing those fields now needs `update`
+  on `talosconfigpatches/node-root-fields`, which only `ichor-admin` holds (ADR 0176).
+- **The node-root gate had three gaps.** An operator could retarget an admin's patch that
+  carries node-root fields to other nodes or clusters, relabel a machine (`spec.nodeLabels`)
+  under an admin's selector patch, and set `kernel.core_pattern`, `kernel.modprobe`,
+  `kernel.hotplug`, `kernel.poweroff_cmd` or `machine.network.extraHostEntries`. Each now
+  needs the same verb (ADR 0176).
+- Setting or changing a TalosCluster's `spec.imageFactoryURL` or `spec.schematic.id` needs
+  `update` on `talosclusters/image-source`, which only `ichor-admin` holds. They choose the
+  installer image every node boots, so an operator could point the factory at their own host
+  and start a Talos upgrade. Unsetting them, or the stock values, needs nothing.
+- A generated bundle passphrase is shown before any file is replaced, in `ichor secrets
+  encrypt` and in every command that saves a bundle. If sealing `retired-keys.yaml` (or
+  the final sync) failed, the bundle was already sealed under a passphrase nobody saw.
+  Running `ichor secrets encrypt` again on an encrypted bundle now seals a leftover
+  plaintext `retired-keys.yaml` when the passphrase is given, and otherwise says it is
+  still plaintext and which command to run.
+- The UI can start a schematic-only Talos upgrade: a Talos target equal to the running
+  version no longer disables Review, and the plan says "nothing to do" when neither the
+  version nor the schematic changes. A Kubernetes target equal to the running version is
+  still refused.
+- A finished Talos or Kubernetes operation shows its own target, not the cluster's
+  current version. The controller records it in `status.toVersion` when the operation
+  starts; an operation that started before this shows no target once it is finished or
+  paused (ADR 0133).
+
 ## v0.3.8 (2026-12-01)
 
 A patch release of fixes to v0.3.7. No CRD field is added or removed.

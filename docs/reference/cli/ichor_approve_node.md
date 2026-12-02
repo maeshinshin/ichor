@@ -39,7 +39,7 @@ ichor approve node NAME --role controlplane|worker [flags]
       --hostname string           hostname to set
       --ichor-namespace string    namespace Ichor is installed in (where ichor-ui runs and the secrets bundle lives) (default "ichor-system")
       --install-disk string       system disk Talos installs onto: "wwid:ID", "serial:SERIAL", a /dev/disk/by-id/ path, a bus path such as /pci0000:00/..., or a device path such as /dev/sda
-      --install-image string      installer image (default: the booted schematic's; the cluster's SecureBoot installer when spec.security.secureBoot.mode is Preferred or Required)
+      --install-image string      installer image (default: the cluster's; any other image needs update on talosconfigpatches/node-root-fields, ADR 0176)
       --label stringToString      node label KEY=VALUE (repeatable); merged over the node's stored labels, never removing one (remove with kubectl) (default [])
       --local                     do not use ichor-ui; compute from the Kubernetes API directly
   -n, --namespace string          namespace of the Ichor resources the command names (default "ichor-system")

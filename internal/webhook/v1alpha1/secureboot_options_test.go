@@ -203,7 +203,10 @@ func TestSecureBootInstallerImageWarning(t *testing.T) {
 	cluster := secTestCluster(sbSecurity("Required"))
 	cluster.Namespace = testNamespace
 
-	v := &TalosMachineCustomValidator{APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).WithObjects(cluster).Build()}
+	v := &TalosMachineCustomValidator{
+		APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).WithObjects(cluster).Build(),
+		Can:       func(context.Context, string, string, string, string, string) (bool, error) { return true, nil },
+	}
 
 	update := func(image string) []string {
 		old := sbMachine("m", nil)

@@ -15,6 +15,8 @@ import (
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
 )
 
+const evilInstaller = "evil.example/installer:v1.14.1"
+
 // A custom install image on approve or set-install is refused before any write unless the caller holds the
 // node-root verb (ADR 0176); the cluster's own installer is not asked.
 func TestCustomInstallImageNeedsTheNodeRootVerb(t *testing.T) {
@@ -23,13 +25,13 @@ func TestCustomInstallImageNeedsTheNodeRootVerb(t *testing.T) {
 		allowed     bool
 		wantDenied  bool
 	}{
-		{"custom, no right", "evil.example/installer:v1.14.1", false, true},
-		{"custom, admin", "evil.example/installer:v1.14.1", true, false},
+		{"custom, no right", evilInstaller, false, true},
+		{"custom, admin", evilInstaller, true, false},
 		{"empty, no right", "", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cluster := &ichorv1alpha1.TalosCluster{Name: "c", Namespace: testNS}
-			cluster.Spec.TalosVersion = "v1.14.0"
+			cluster.Spec.TalosVersion = fixtureTalos
 			k8s := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(testMachine(), cluster).Build()
 
 			var asked []authv1.ResourceAttributes

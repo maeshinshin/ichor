@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	authzv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -42,6 +43,15 @@ func freshFlow(t *testing.T) (*flowEnv, adoptDeps) {
 	deps := env.deps(t)
 
 	deps.K8s = fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithInterceptorFuncs(interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, o ...client.CreateOption) error {
+			if sar, ok := obj.(*authzv1.SelfSubjectAccessReview); ok {
+				sar.Status.Allowed = true // an administrator
+
+				return nil
+			}
+
+			return c.Create(ctx, obj, o...)
+		},
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, o ...client.GetOption) error {
 			if err := unserved(obj); err != nil {
 				return err

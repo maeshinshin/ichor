@@ -135,3 +135,46 @@ func TestCheckInstallImageRight(t *testing.T) {
 		t.Errorf("a foreign installer image with the right: %v", err)
 	}
 }
+
+func TestCheckEndpointRight(t *testing.T) {
+	scheme, err := cliScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withRight := func(allowed bool) client.Client {
+		return fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
+				if s, ok := obj.(*authzv1.SelfSubjectAccessReview); ok {
+					s.Status.Allowed = allowed
+				}
+
+				return nil
+			},
+		}).Build()
+	}
+
+	node := func(addr string) *adoptNode {
+		return &adoptNode{M: &ichorv1alpha1.TalosMachine{Spec: ichorv1alpha1.TalosMachineSpec{Endpoint: addr}}}
+	}
+	declared := &ichorv1alpha1.TalosCluster{Spec: ichorv1alpha1.TalosClusterSpec{
+		Discovery: &ichorv1alpha1.TalosClusterDiscovery{Addresses: []string{"10.9.0.1"}, CIDRs: []string{"10.9.1.0/24"}},
+	}}
+	ctx := context.Background()
+
+	if err := checkEndpointRight(ctx, withRight(false), declared, []*adoptNode{node("10.9.0.1"), node("10.9.1.7:50000")}); err != nil {
+		t.Errorf("declared addresses need no right: %v", err)
+	}
+
+	if err := checkEndpointRight(ctx, withRight(false), declared, []*adoptNode{node("10.9.0.1"), node("10.9.2.1")}); err == nil {
+		t.Error("an undeclared address without the right was admitted")
+	}
+
+	if err := checkEndpointRight(ctx, withRight(false), &ichorv1alpha1.TalosCluster{}, []*adoptNode{node("10.9.0.1")}); err == nil {
+		t.Error("a fresh cluster declares no discovery, so any address needs the right")
+	}
+
+	if err := checkEndpointRight(ctx, withRight(true), &ichorv1alpha1.TalosCluster{}, []*adoptNode{node("10.9.0.1")}); err != nil {
+		t.Errorf("an undeclared address with the right: %v", err)
+	}
+}

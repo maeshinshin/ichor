@@ -26,7 +26,7 @@ The command asks to confirm unless `--yes`, then prints `✓ approved fa70962a a
 worker in demo` (`-o yaml` prints the machine). A `!` line after it is advice, not
 a refusal: the disk, disk role or NIC was not among those discovery recorded.
 `approve` also takes a hostname, labels, a static address and extra disk roles
-(`ichor approve node --help`). A machine with no UUID, serial or permanent MAC is refused.
+(`ichor approve node --help`). Labels that newly match a selector patch holding node-root fields need `update` on `talosconfigpatches/node-root-fields`. A machine with no UUID, serial or permanent MAC is refused.
 
 A node approved without `--install-disk` and with no disk in its configuration
 stays `Ready=False/InstallDiskUnknown`, and nothing is applied to it. `ichor approve node`

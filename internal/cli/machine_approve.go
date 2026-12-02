@@ -145,7 +145,7 @@ func init() {
 
 	f := approveNodeCmd.Flags()
 	f.StringVar(&machineApproveOpts.Role, "role", "", "controlplane or worker (required)")
-	f.StringToStringVar(&machineApproveOpts.Labels, "label", nil, "node label KEY=VALUE (repeatable); merged over the node's stored labels, never removing one (remove with kubectl)")
+	f.StringToStringVar(&machineApproveOpts.Labels, "label", nil, "node label KEY=VALUE (repeatable); merged over the node's stored labels, never removing one (remove with kubectl); labels that newly match a selector patch holding node-root fields need update on talosconfigpatches/node-root-fields, ADR 0176")
 	f.StringVar(&machineApproveOpts.Hostname, "hostname", "", "hostname to set")
 	f.StringVar(&machineApproveOpts.InstallDisk, "install-disk", "", "system disk Talos installs onto: "+installDiskUsage)
 	f.StringVar(&machineApproveOpts.InstallImage, "install-image", "", "installer image (default: the cluster's; any other image needs update on talosconfigpatches/node-root-fields, ADR 0176)")

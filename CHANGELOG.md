@@ -62,6 +62,8 @@ A patch release of fixes to v0.3.8. No CRD field is added or removed.
   current version. The controller records it in `status.toVersion` when the operation
   starts; an operation that started before this shows no target once it is finished or
   paused (ADR 0133).
+- `ichor adopt` now checks, before writing anything, that the caller may set a machine endpoint outside the cluster's discovery, and an installer image other than the cluster's own.
+- A non-admin adopt used to stop part-way with the cluster already written.
 
 ## v0.3.8 (2026-12-01)
 

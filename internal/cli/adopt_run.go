@@ -42,6 +42,7 @@ import (
 	ichorversion "github.com/maeshinshin/ichor/internal/version"
 	"github.com/maeshinshin/ichor/pkg/cni"
 	"github.com/maeshinshin/ichor/pkg/cni/cilium"
+	"github.com/maeshinshin/ichor/pkg/endpointguard"
 	"github.com/maeshinshin/ichor/pkg/reclaim"
 	"github.com/maeshinshin/ichor/pkg/release"
 	"github.com/maeshinshin/ichor/pkg/render"
@@ -461,6 +462,10 @@ func (st *adoptState) planPhase(ctx context.Context, deps adoptDeps) (*adoptPlan
 	}
 
 	if err := checkInstallImageRight(ctx, deps.K8s, st.cluster, pl.writable); err != nil {
+		return nil, err
+	}
+
+	if err := checkEndpointRight(ctx, deps.K8s, st.cluster, st.written(pl.writable)); err != nil {
 		return nil, err
 	}
 
@@ -1843,6 +1848,44 @@ func checkInstallImageRight(ctx context.Context, c client.Client, cluster *ichor
 		return fmt.Errorf("adopt: the nodes install from images other than the cluster's own (%s), and only an administrator may set them: "+
 			"it needs the %q verb on talosconfigpatches/%s (ichor-admin holds it, ADR 0176); nothing was written",
 			strings.Join(slices.Compact(slices.Sorted(slices.Values(foreign))), ", "), ichorv1alpha1.NodeRootFieldsVerb, ichorv1alpha1.NodeRootFieldsSubresource)
+	}
+
+	return nil
+}
+
+// written is the part of nodes that writeInput turns into TalosMachines.
+func (st *adoptState) written(nodes []*adoptNode) []*adoptNode {
+	return slices.DeleteFunc(slices.Clone(nodes), func(n *adoptNode) bool { return !st.fresh && !st.adding && !n.added })
+}
+
+// checkEndpointRight refuses, before anything is written, TalosMachines whose spec.endpoint the cluster's
+// spec.discovery does not declare when the identity of --kubeconfig lacks update on talosmachines/endpoint:
+// adopt never declares discovery, so on a fresh cluster that is every node, and it would fail after the cluster is written.
+func checkEndpointRight(ctx context.Context, c client.Client, cluster *ichorv1alpha1.TalosCluster, nodes []*adoptNode) error {
+	var outside []string
+
+	for _, n := range nodes {
+		if !endpointguard.InDiscovery(n.M.Spec.Endpoint, cluster) {
+			outside = append(outside, n.M.Spec.Endpoint)
+		}
+	}
+
+	if len(outside) == 0 {
+		return nil
+	}
+
+	ssar := &authzv1.SelfSubjectAccessReview{Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
+		Namespace: cluster.Namespace, Verb: ichorv1alpha1.MachineEndpointVerb, Group: ichorv1alpha1.GroupVersion.Group,
+		Resource: "talosmachines", Subresource: ichorv1alpha1.MachineEndpointSubresource,
+	}}}
+	if err := c.Create(ctx, ssar); err != nil {
+		return fmt.Errorf("adopt: checking the right to write machine endpoints: %w", err)
+	}
+
+	if !ssar.Status.Allowed {
+		return fmt.Errorf("adopt: the node addresses (%s) are not addresses of the cluster's spec.discovery, and only an administrator may write them: "+
+			"it needs the %q verb on talosmachines/%s (ichor-admin holds it); nothing was written",
+			strings.Join(outside, ", "), ichorv1alpha1.MachineEndpointVerb, ichorv1alpha1.MachineEndpointSubresource)
 	}
 
 	return nil

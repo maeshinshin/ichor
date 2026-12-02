@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	authzv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -131,6 +132,12 @@ func newFlowEnv(t *testing.T, adoptPreset string, liveMutate func(*ichorv1alpha1
 				return c.Apply(ctx, obj, o...)
 			},
 			Create: func(ctx context.Context, c client.WithWatch, obj client.Object, o ...client.CreateOption) error {
+				if sar, ok := obj.(*authzv1.SelfSubjectAccessReview); ok {
+					sar.Status.Allowed = true // the caller is an administrator unless a test says otherwise
+
+					return nil
+				}
+
 				record("create", obj)
 
 				return c.Create(ctx, obj, o...)

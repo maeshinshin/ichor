@@ -193,7 +193,7 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 
 	// A patch of Ichor v0.2 not migrated yet holds its settings in spec.documents: the migration to spec.config
 	// (ichor migrate patches, the installer) writes what is already there, so it is compared with that.
-	oldConfig := storedConfig(&old)
+	oldConfig, convErr := storedConfig(&old)
 
 	fields := ichorv1alpha1.NodeRootFieldsChanged(oldConfig, updated.Spec.Config)
 	verbReason := "setting or changing %s needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): " +
@@ -204,6 +204,13 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 		fields = held
 		verbReason = "retargeting a patch that carries node-root fields (%s) needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): " +
 			"it would apply them to other nodes"
+	}
+
+	// Documents Ichor cannot convert are rendered as stored, so they may hold anything: fail closed.
+	if convErr != nil && len(fields) == 0 && retargeted(&old.Spec, &updated.Spec) {
+		fields = []string{"documents Ichor cannot convert"}
+		verbReason = "retargeting a patch whose documents Ichor cannot convert (%s) needs the %q verb on talosconfigpatches/%s (ichor-admin holds it): " +
+			"they may hold node-root fields, so an administrator must retarget it or migrate it by hand"
 	}
 
 	if len(fields) == 0 {
@@ -221,14 +228,14 @@ func (h *OverrideHandler) handlePatch(ctx context.Context, req admission.Request
 }
 
 // storedConfig is the settings a stored patch holds, whether in spec.config or in the deprecated spec.documents.
-func storedConfig(p *ichorv1alpha1.TalosConfigPatch) *ichorconfig.Config {
+// The error means the documents cannot be converted: the renderer applies them as stored, so callers treat the
+// patch as holding node-root fields.
+func storedConfig(p *ichorv1alpha1.TalosConfigPatch) (*ichorconfig.Config, error) {
 	if p.Spec.Config == nil && len(p.Spec.Documents) > 0 {
-		c, _ := ichorv1alpha1.ConfigFromDocuments(p.Spec.Documents)
-
-		return c
+		return ichorv1alpha1.ConfigFromDocuments(p.Spec.Documents)
 	}
 
-	return p.Spec.Config
+	return p.Spec.Config, nil
 }
 
 // retargeted reports whether a patch update changes which nodes the patch reaches.

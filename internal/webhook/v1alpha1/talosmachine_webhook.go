@@ -325,7 +325,8 @@ func (v *TalosMachineCustomValidator) checkRelabel(ctx context.Context, oldObj, 
 
 	for i := range patches.Items {
 		p := patches.Items[i : i+1]
-		if p[0].Spec.Layer != "selector" || len(ichorv1alpha1.NodeRootFieldsChanged(nil, storedConfig(&p[0]))) == 0 {
+		cfg, convErr := storedConfig(&p[0])
+		if p[0].Spec.Layer != "selector" || (convErr == nil && len(ichorv1alpha1.NodeRootFieldsChanged(nil, cfg)) == 0) {
 			continue
 		}
 

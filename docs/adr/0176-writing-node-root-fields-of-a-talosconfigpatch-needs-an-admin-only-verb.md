@@ -127,7 +127,6 @@ Residual risk: `machine.network.nameservers` is not gated; a patch can point the
 
 Adding or changing an entry now needs `update` on `talosclusters/registries` (`RegistriesVerb`, `RegistriesSubresource`), held by `ichor-admin` only and asked for by `handleCluster`, on create too. An entry that is not held unchanged by the stored cluster counts as changed; removing an entry, or leaving them all as they were, needs nothing. The controller is exempt as for the other gates, and the impersonated ServiceAccounts never alter registries. `ichor adopt` writes the mirrors it finds on the nodes into a new TalosCluster, so it checks the verb up front (`checkRegistriesRight`) and writes nothing without it; `ichor init` runs as cluster-admin.
 
-
 ## Amendment 2026-12-02: TalosCluster image source
 
 `spec.imageFactoryURL` and `spec.schematic.id` choose the installer image of every node (`ClusterInstallerImage`: `host/name/schematic:version`), and a schematic carries extensions and kernel arguments. `ichor-operator` holds `update` on `talosclusters` and a `talos` TalosOperation needs no start verb, so an operator could point the factory at their own host, start a Talos upgrade, and have every node boot an OS from it: the same reach as `machine.install.image`, `extensions` and `extraKernelArgs` in a patch.
@@ -141,3 +140,7 @@ Setting or changing either field to a value other than the default now needs `up
 Setting or changing `spec.install.image` to a value other than the cluster's default installer now needs `update` on `talosconfigpatches/node-root-fields`. The default is `secureboot.ClusterInstallerImage(cluster, secureBoot)` for the machine's cluster, read by `TalosMachineCustomValidator.checkInstallImage`; both the stock and the SecureBoot variant count, since each is the cluster's own installer. An empty image, the default and an unchanged image need no verb. A cluster that cannot be read refuses; a missing cluster has no default, so any image needs the verb. The controller is exempt as for the other gates. The refusal names the field and the verb.
 
 `ichor approve node --install-image` reaches the same check in ichor-ui's API, which asks the caller's rights first and writes nothing without them; the UI shows the refusal in the approve dialog's error alert.
+
+## Amendment 2026-12-02: documents that cannot be converted
+
+A stored `spec.documents` patch whose documents Ichor cannot convert to `spec.config` renders as stored, so it counts as holding node-root fields: retargeting it, or relabelling a machine into it, needs the verb. An administrator must retarget it or migrate it by hand.

@@ -11,6 +11,7 @@ import (
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/pkg/ichorconfig"
+	"github.com/maeshinshin/ichor/pkg/secureboot"
 )
 
 func TestAdoptRefusesNodeRootPatchFieldsWithoutTheRight(t *testing.T) {
@@ -87,5 +88,50 @@ func TestCheckRegistriesRight(t *testing.T) {
 
 	if err := checkRegistriesRight(ctx, withRight(true), mirrored); err != nil {
 		t.Errorf("mirrors with the right: %v", err)
+	}
+}
+
+func TestCheckInstallImageRight(t *testing.T) {
+	scheme, err := cliScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withRight := func(allowed bool) client.Client {
+		return fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
+				if s, ok := obj.(*authzv1.SelfSubjectAccessReview); ok {
+					s.Status.Allowed = allowed
+				}
+
+				return nil
+			},
+		}).Build()
+	}
+
+	cluster := &ichorv1alpha1.TalosCluster{Spec: ichorv1alpha1.TalosClusterSpec{TalosVersion: ver1143}}
+	nodeWith := func(image string) *adoptNode {
+		return &adoptNode{M: &ichorv1alpha1.TalosMachine{Spec: ichorv1alpha1.TalosMachineSpec{
+			Install: &ichorv1alpha1.TalosMachineInstall{Image: image},
+		}}}
+	}
+	own := secureboot.ClusterInstallerImage(cluster, false)
+	foreign := "factory.talos.dev/installer/abc:" + ver1143
+	ctx := context.Background()
+
+	if err := checkInstallImageRight(ctx, withRight(false), cluster, []*adoptNode{nodeWith(""), nodeWith(own)}); err != nil {
+		t.Errorf("no image, or the cluster's own, needs no right: %v", err)
+	}
+
+	if err := checkInstallImageRight(ctx, withRight(false), cluster, []*adoptNode{{M: &ichorv1alpha1.TalosMachine{}}}); err != nil {
+		t.Errorf("a node with no spec.install needs no right: %v", err)
+	}
+
+	if err := checkInstallImageRight(ctx, withRight(false), cluster, []*adoptNode{nodeWith(own), nodeWith(foreign)}); err == nil {
+		t.Error("a foreign installer image without the right was admitted")
+	}
+
+	if err := checkInstallImageRight(ctx, withRight(true), cluster, []*adoptNode{nodeWith(foreign)}); err != nil {
+		t.Errorf("a foreign installer image with the right: %v", err)
 	}
 }

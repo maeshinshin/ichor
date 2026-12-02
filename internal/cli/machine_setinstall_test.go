@@ -19,12 +19,14 @@ package cli
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+	"github.com/maeshinshin/ichor/pkg/secureboot"
 )
 
 // approvedMachine is strongMachine approved without an install disk: Ready=False/InstallDiskUnknown.
@@ -43,7 +45,7 @@ func runSetInstallDisk(t *testing.T, objs []client.Object, opts setInstallDiskOp
 
 	cluster := newTestCluster()
 	cluster.Name = strongMachine().Spec.ClusterRef.Name
-	c, k8s := freshClients(t, append(objs, cluster))
+	c, k8s := freshClientsReviewing(t, append(objs, cluster), true)
 
 	return k8s, runSetInstallDiskCmd(context.Background(), c, &bytes.Buffer{}, "strong", opts)
 }
@@ -82,5 +84,35 @@ func TestSetInstallDiskRefusesAMachineThatIsNotApproved(t *testing.T) {
 	k8s, err := runSetInstallDisk(t, []client.Object{strongMachine()}, setInstallDiskOptions{Disk: setDiskWWID})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || getMachine(t, k8s, "strong").Spec.Install != nil {
 		t.Fatalf("an unapproved machine must be refused untouched (err=%v)", err)
+	}
+}
+
+// A custom install image without update on talosconfigpatches/node-root-fields (ADR 0176) is refused with the verb
+// named, before anything is written; the cluster's own installer needs no right.
+func TestApproveAndSetInstallDiskRefuseACustomImageWithoutTheNodeRootVerb(t *testing.T) {
+	setAPITestFlags(t, true)
+
+	cluster := newTestCluster()
+	cluster.Name = strongMachine().Spec.ClusterRef.Name
+
+	c, k8s := freshClientsReviewing(t, []client.Object{strongMachine(), cluster}, false)
+
+	err := runMachineApprove(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, "strong",
+		machineApproveOptions{Role: testRoleWorker, InstallDisk: "wwid:naa.1", InstallImage: "evil.example/installer:v1.14.0"})
+	if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "talosconfigpatches/node-root-fields") ||
+		getMachine(t, k8s, "strong").Spec.IsApproved() {
+		t.Fatalf("approve with a custom image: want a refusal naming the verb and no write, got %v", err)
+	}
+
+	own := secureboot.ClusterInstallerImage(cluster, false)
+	if err := runMachineApprove(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, "strong",
+		machineApproveOptions{Role: testRoleWorker, InstallDisk: "wwid:naa.1", InstallImage: own}); err != nil {
+		t.Fatalf("the cluster's own installer needs no right: %v", err)
+	}
+
+	err = runSetInstallDiskCmd(context.Background(), c, &bytes.Buffer{}, "strong",
+		setInstallDiskOptions{Disk: setDiskWWID, Image: "evil.example/installer:v1.14.0"})
+	if connect.CodeOf(err) != connect.CodePermissionDenied || getMachine(t, k8s, "strong").Spec.Install.Image != own {
+		t.Fatalf("set install-disk with a custom image: want a refusal and no write, got %v", err)
 	}
 }

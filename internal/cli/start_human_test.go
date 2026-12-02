@@ -45,6 +45,16 @@ func freshClients(t *testing.T, objs []client.Object) (*apiClients, client.Clien
 	return localClients(apiOpts, apiDeps{K8s: k8s}), k8s
 }
 
+// freshClientsReviewing is freshClients whose caller's SelfSubjectAccessReviews are answered allowed.
+func freshClientsReviewing(t *testing.T, objs []client.Object, allowed bool) (*apiClients, client.Client) {
+	t.Helper()
+
+	base := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(objs...).Build()
+	k8s := reviewAs(allowed, base)
+
+	return localClients(apiOpts, apiDeps{K8s: k8s}), base
+}
+
 // completingClients is freshClients whose operations finish the moment they are created, so a
 // --follow ends on its first poll.
 func completingClients(t *testing.T, objs []client.Object) *apiClients {

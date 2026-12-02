@@ -55,7 +55,10 @@ func TestParseInstallDisk(t *testing.T) {
 func TestApproveWritesTheInstallDisk(t *testing.T) {
 	setAPITestFlags(t, true)
 
-	c, k8s := freshClients(t, []client.Object{strongMachine()})
+	cluster := newTestCluster()
+	cluster.Name = strongMachine().Spec.ClusterRef.Name
+
+	c, k8s := freshClientsReviewing(t, []client.Object{strongMachine(), cluster}, true)
 
 	// A flag the CLI cannot parse is refused before anything is written.
 	err := runMachineApprove(context.Background(), c, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, "strong",

@@ -41,9 +41,9 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 
 	staticPod := func() *ichorconfig.Config {
 		return &ichorconfig.Config{Machine: &ichorconfig.Machine{StaticPods: map[string]*ichorconfig.MachineStaticPodsEntry{
-			"root": {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{
+			rootName: {Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{
 				HostPID: true, HostNetwork: true,
-				Containers: []corev1.Container{{Name: "x", Image: "busybox", SecurityContext: &corev1.SecurityContext{Privileged: new(true)}}},
+				Containers: []corev1.Container{{Name: "x", Image: busyboxImage, SecurityContext: &corev1.SecurityContext{Privileged: new(true)}}},
 				Volumes:    []corev1.Volume{{Name: "h", HostPath: &corev1.HostPathVolumeSource{Path: "/"}}},
 			}}},
 		}}}
@@ -171,8 +171,8 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 			Expect(k8sClient.Update(ctx, hooks)).To(Succeed())
 		}
 
-		docs := []ichorv1alpha1.TalosConfigPatchDocument{{Kind: "KubeStaticPodConfig", KubeStaticPodConfig: &typedconfig.KubeStaticPodConfigV1Alpha1{
-			MetaName: "root", Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true, Containers: []corev1.Container{{Name: "x", Image: "busybox"}}}},
+		docs := []ichorv1alpha1.TalosConfigPatchDocument{{Kind: kindStaticPod, KubeStaticPodConfig: &typedconfig.KubeStaticPodConfigV1Alpha1{
+			MetaName: rootName, Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true, Containers: []corev1.Container{{Name: "x", Image: busyboxImage}}}},
 		}}}
 		p := mk(seeded, nil)
 		p.Spec.Documents = docs
@@ -197,5 +197,71 @@ var _ = Describe("Node-root fields of TalosConfigPatch", func() {
 		// And the gate is back: a new static pod is still refused.
 		Eventually(func() error { return asUser(operator).Create(ctx, mk("nr-after", staticPod())) }, "20s", "500ms").
 			Should(MatchError(ContainSubstring("node-root-fields")))
+	})
+
+	// Documents Ichor cannot convert render as stored, so such a patch counts as holding node-root fields.
+	Describe("a stored patch whose documents cannot be converted", func() {
+		unconvertible := unconvertibleDocs()
+		convertible := []ichorv1alpha1.TalosConfigPatchDocument{{Kind: "SysctlConfig", SysctlConfig: &typedconfig.SysctlConfigV1Alpha1{
+			Params: map[string]string{"net.core.somaxconn": "1"}}}}
+
+		// seed stores a deprecated patch with the webhooks that refuse spec.documents lifted, and returns once they are back.
+		seed := func(name string, docs []ichorv1alpha1.TalosConfigPatchDocument) *ichorv1alpha1.TalosConfigPatch {
+			hooks := &admissionregistrationv1.ValidatingWebhookConfiguration{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "validating-webhook-configuration"}, hooks)).To(Succeed())
+
+			original := hooks.DeepCopy()
+			hooks.Webhooks = slices.DeleteFunc(hooks.Webhooks, func(w admissionregistrationv1.ValidatingWebhook) bool {
+				return w.Name == "vtalosconfigpatch-v1alpha1.kb.io" || w.Name == "vnoderoot-v1alpha1.kb.io"
+			})
+			Expect(k8sClient.Update(ctx, hooks)).To(Succeed())
+
+			p := mk(name, nil)
+			p.Spec.Layer = "machine"
+			p.Spec.Target = &ichorv1alpha1.TalosConfigPatchTarget{MachineRef: &corev1.LocalObjectReference{Name: "debug-node"}}
+			p.Spec.Documents = docs
+
+			Eventually(func() error { return k8sClient.Create(ctx, p) }, "10s", "200ms").Should(Succeed())
+			DeferCleanup(func() { _ = k8sClient.Delete(ctx, p) })
+
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: hooks.Name}, hooks)).To(Succeed())
+			hooks.Webhooks = original.Webhooks
+			Expect(k8sClient.Update(ctx, hooks)).To(Succeed())
+
+			// Wait until the gate is back before the test writes.
+			Eventually(func() error { return asUser(operator).Create(ctx, mk(name+"-gate", staticPod())) }, "20s", "500ms").
+				Should(MatchError(ContainSubstring("node-root-fields")))
+
+			return p
+		}
+		retarget := func(user string, p *ichorv1alpha1.TalosConfigPatch) error {
+			u := &ichorv1alpha1.TalosConfigPatch{}
+			Expect(asUser(user).Get(ctx, client.ObjectKeyFromObject(p), u)).To(Succeed())
+			u.Spec.Layer, u.Spec.Target = testClusterName, nil
+
+			return asUser(user).Update(ctx, u)
+		}
+
+		It("refuses an operator retargeting it to the cluster layer", func() {
+			p := seed("nr-unconv", unconvertible)
+			Expect(retarget(operator, p)).To(MatchError(And(
+				ContainSubstring("talosconfigpatches/node-root-fields"), ContainSubstring("cannot convert"))))
+		})
+
+		It("admits an admin retargeting it, and an operator an edit that does not retarget it", func() {
+			p := seed("nr-unconv-admin", unconvertible)
+
+			u := &ichorv1alpha1.TalosConfigPatch{}
+			Expect(asUser(operator).Get(ctx, client.ObjectKeyFromObject(p), u)).To(Succeed())
+			u.Labels = map[string]string{"edited": "yes"} // TalosConfigPatch has no description field: a label is the unrelated edit
+			Expect(asUser(operator).Update(ctx, u)).To(Succeed())
+
+			Expect(retarget(admin, p)).To(Succeed())
+		})
+
+		It("admits an operator retargeting a convertible documents patch with no gated field", func() {
+			p := seed("nr-conv", convertible)
+			Expect(retarget(operator, p)).To(Succeed())
+		})
 	})
 })

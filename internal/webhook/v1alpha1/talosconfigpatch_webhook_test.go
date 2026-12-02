@@ -100,7 +100,7 @@ func apiServerArgs(k string) *ichorconfig.Config {
 
 func extraManifest() *ichorconfig.Config {
 	return &ichorconfig.Config{Cluster: &ichorconfig.Cluster{ExtraManifests: map[string]*ichorconfig.ClusterExtraManifestsEntry{
-		"x": {Url: "https://example.invalid/x.yaml"},
+		"x": {Url: manifestURL},
 	}}}
 }
 

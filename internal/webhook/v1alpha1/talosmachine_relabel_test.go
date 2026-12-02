@@ -39,6 +39,24 @@ const (
 	otherCluster  = "other"
 )
 
+const (
+	kindStaticPod = "KubeStaticPodConfig"
+	manifestURL   = "https://example.invalid/x.yaml"
+	busyboxImage  = "busybox"
+	rootName      = "root"
+)
+
+// unconvertibleDocs is a v0.2 patch's documents Ichor cannot convert to spec.config (a static pod beside a
+// v1alpha1 Config with cluster.extraManifests); they render as stored.
+func unconvertibleDocs() []ichorv1alpha1.TalosConfigPatchDocument {
+	return []ichorv1alpha1.TalosConfigPatchDocument{
+		{Kind: kindStaticPod, KubeStaticPodConfig: &typedconfig.KubeStaticPodConfigV1Alpha1{
+			MetaName: podKey, Pod: &typedconfig.PodSubset{Spec: &corev1.PodSpec{HostPID: true, Containers: []corev1.Container{{Name: "x", Image: busyboxImage}}}},
+		}},
+		{Kind: "Config", Config: &typedconfig.Config{ClusterConfig: &typedconfig.ClusterConfig{ExtraManifests: []string{manifestURL}}}},
+	}
+}
+
 // A label change that brings a machine under a selector patch holding a static pod needs the node-root verb (ADR 0176).
 func TestRelabelUnderNodeRootPatch(t *testing.T) {
 	selector := func(name string, cfg *ichorconfig.Config) *ichorv1alpha1.TalosConfigPatch {
@@ -157,5 +175,42 @@ func TestApproveWithLabelsUnderNodeRootPatch(t *testing.T) {
 
 	if _, err := v.ValidateUpdate(context.Background(), old, m); err == nil || !strings.Contains(err.Error(), "talosconfigpatches/node-root-fields") {
 		t.Errorf("approve under a static-pod patch: %v", err)
+	}
+}
+
+// A selector patch whose documents Ichor cannot convert renders as stored, so it counts as holding node-root fields.
+func TestRelabelUnderUnconvertiblePatch(t *testing.T) {
+	selector := func(name string, docs []ichorv1alpha1.TalosConfigPatchDocument) *ichorv1alpha1.TalosConfigPatch {
+		return &ichorv1alpha1.TalosConfigPatch{Name: name, Namespace: testNamespace, Spec: ichorv1alpha1.TalosConfigPatchSpec{
+			ClusterRef: corev1.LocalObjectReference{Name: testClusterName}, Layer: layerSelector,
+			Target:    &ichorv1alpha1.TalosConfigPatchTarget{LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{name: labelYes}}},
+			Documents: docs,
+		}}
+	}
+	bad := selector(rootedKey, unconvertibleDocs())
+	fine := selector("harmless", []ichorv1alpha1.TalosConfigPatchDocument{{Kind: "SysctlConfig", SysctlConfig: &typedconfig.SysctlConfigV1Alpha1{Params: map[string]string{somaxconnKey: "1"}}}})
+
+	v := &TalosMachineCustomValidator{
+		APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).WithObjects(bad, fine).Build(),
+		Can:       func(context.Context, string, string, string, string, string) (bool, error) { return false, nil },
+	}
+
+	old := newTestMachine()
+	old.Name = "m1"
+
+	relabel := func(l map[string]string) *ichorv1alpha1.TalosMachine {
+		m := old.DeepCopy()
+		m.Spec.NodeLabels = l
+
+		return m
+	}
+
+	_, err := v.ValidateUpdate(context.Background(), old, relabel(map[string]string{rootedKey: labelYes}))
+	if err == nil || !strings.Contains(err.Error(), `"rooted"`) || !strings.Contains(err.Error(), "talosconfigpatches/node-root-fields") {
+		t.Errorf("relabel under an unconvertible patch: %v", err)
+	}
+
+	if _, err := v.ValidateUpdate(context.Background(), old, relabel(map[string]string{"harmless": labelYes})); err != nil {
+		t.Errorf("relabel under a convertible patch with no gated field: %v", err)
 	}
 }

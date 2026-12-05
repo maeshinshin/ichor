@@ -140,6 +140,10 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
 
 ### Fixes
 
+- A wiped node re-provisions with the cluster's current Talos version and schematic. A
+  machine's install image is empty unless pinned: an empty image, or the cluster's own
+  installer at any version, follows the cluster and is resolved when the configuration is
+  rendered. A pinned image (another host, another schematic, a digest) is kept as written.
 - Setting or changing a TalosCluster's `spec.imageFactoryURL` or `spec.schematic.id` needs
   `update` on `talosclusters/image-source`, which only `ichor-admin` holds. They choose the
   installer image every node boots, so an operator could point the factory at their own host

@@ -72,3 +72,7 @@ Decided: `spec.node.wipeMode` gains `system-disk-and-user-disks` (`ichor delete 
 
 - **`all` erases the same whole system disk as `system-disk`.** The 2026-11-05 amendment above says `all` also erases the user disks. That was wrong: an `all` request names no user disk, so Talos leaves them alone. The API, the CLI help, the plan and the UI now say so. `all` stays in the API, since enum values are never removed, and the UI no longer offers it as a second choice for the same wipe.
 - **Why not `user-disks` alone.** Talos's own `USER_DISKS` mode erases the user disks and keeps the system disk. A node that keeps its system disk still boots its installed system, which the 2026-11-05 amendment already gives as the reason `user-disks` is not offered. A decommission needs both erased in one operation, so the new mode erases the system disk too.
+
+## Amendment 2026-12-06: the install image is stored empty
+
+`ApproveMachine` and `SetMachineInstall` no longer write the installer image into `spec.install.image`: an image that follows the cluster is stored empty and `render` resolves it to `ClusterInstallerImage`, the SecureBoot variant when the mode is not `Off` (ADR 0076).

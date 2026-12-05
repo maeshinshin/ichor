@@ -110,3 +110,12 @@ Decided: an install target that Ichor writes names the Talos installer image. It
 ## Amendment (2026-11-16): the message points to `ichor restore cluster`
 
 Where this ADR says the message points to `ichor restore --recover-cluster` for a cluster whose etcd data is gone, the command is `ichor restore cluster`, and the controller's message names that. The decision is unchanged.
+
+## Amendment 2026-12-06: an empty install image follows the cluster
+
+Decided: an empty `spec.install.image` means the cluster's installer at its current `spec.talosVersion` and `spec.schematic.id` (the SecureBoot variant when the cluster's mode is not Off), resolved at render. This replaces "never leave it empty" of the 2026-11-14 amendment.
+
+- **Why.** A stored explicit image never moved with the cluster, so a wiped node that was re-provisioned automatically after a Talos upgrade or a schematic change installed the old version, and with a storage preset it lost the extensions.
+- **What follows the cluster.** `secureboot.TracksCluster`: an empty image, or one in the cluster's Image Factory host and installer path (stock or SecureBoot) with the cluster's current schematic or the stock one, at any version tag. Anything else (another host, another schematic, a digest) is a pin and is rendered as stored. `render` emits `ClusterInstallerImage` for a following image, so provisioning, re-provisioning and the rendered configuration agree; `render.Version` is 5.
+- **Writers.** `ApproveMachine`, `SetMachineInstall`, `ichor init` and adopt store an empty image whenever the value would follow the cluster.
+- **Running nodes.** The install image is read only when Talos installs. A node approved at an older version renders a new image after a cluster upgrade, and that one difference is ignored (`DropTrackedInstallImage`): the machine stays Converged, not `InstallTimeOnlyChange` or drifted. A pinned image still needs a reset and reinstall to change.

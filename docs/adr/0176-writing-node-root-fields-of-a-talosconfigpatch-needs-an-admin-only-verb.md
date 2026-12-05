@@ -144,3 +144,7 @@ Setting or changing `spec.install.image` to a value other than the cluster's def
 ## Amendment 2026-12-02: documents that cannot be converted
 
 A stored `spec.documents` patch whose documents Ichor cannot convert to `spec.config` renders as stored, so it counts as holding node-root fields: retargeting it, or relabelling a machine into it, needs the verb. An administrator must retarget it or migrate it by hand.
+
+## Amendment 2026-12-06: default-shaped images need no verb
+
+The check of the 2026-12-02 amendment above now asks `secureboot.TracksCluster` instead of comparing with the two `ClusterInstallerImage` strings: an image in the cluster's Image Factory host and installer path (stock or SecureBoot) with the cluster's schematic or the stock one, at any version tag, needs no verb, since it follows the cluster (ADR 0076). Another host, another schematic or a digest still needs `update` on `talosconfigpatches/node-root-fields`. The webhook, ichor-ui's API (`withInstallerImage`) and `ichor adopt` (`checkInstallImageRight`) share the helper.

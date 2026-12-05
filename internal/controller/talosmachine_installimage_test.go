@@ -45,7 +45,7 @@ var _ = Describe("TalosMachineReconciler with an install image that follows the 
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cluster), cluster)).To(Succeed())
-		cluster.Spec.TalosVersion = "v1.14.4"
+		cluster.Spec.TalosVersion = patchB
 		Expect(k8sClient.Update(ctx, cluster)).To(Succeed())
 
 		fake := &fakeTalosClient{current: before}

@@ -26,7 +26,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/google/go-containerregistry/pkg/name"
+	cname "github.com/google/go-containerregistry/pkg/name"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
@@ -88,7 +88,7 @@ func TracksCluster(cluster *ichorv1alpha1.TalosCluster, image string) bool {
 		return true
 	}
 
-	tag, err := name.NewTag(image, name.StrictValidation) // a digest reference is not a tag, so it is a pin
+	tag, err := cname.NewTag(image, cname.StrictValidation) // a digest reference is not a tag, so it is a pin
 	if err != nil || tag.RegistryStr() != clusterHost(cluster) {
 		return false
 	}

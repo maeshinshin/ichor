@@ -350,15 +350,19 @@ func TestInstallerImageFor(t *testing.T) {
 	c := &ichorv1alpha1.TalosCluster{}
 	c.Spec.TalosVersion = "v1.14.1"
 
-	const pin = "registry.example.test/installer:v1"
+	const (
+		pin        = "registry.example.test/installer:v1"
+		oldDefault = "factory.talos.dev/metal-installer/" + schematic + ":v1.13.0"
+	)
 
 	for _, tc := range []struct{ name, mode, image, want string }{
 		{"empty, mode unset", "", "", secureboot.ClusterInstallerImage(c, false)},
-		{"old default, mode off", ichorv1alpha1.SecureBootOff, "factory.talos.dev/metal-installer/" + schematic + ":v1.13.0", secureboot.ClusterInstallerImage(c, false)},
+		{"old default, mode off", ichorv1alpha1.SecureBootOff, oldDefault, secureboot.ClusterInstallerImage(c, false)},
 		{"empty, mode required", ichorv1alpha1.SecureBootRequired, "", secureboot.ClusterInstallerImage(c, true)},
 		{"pin", ichorv1alpha1.SecureBootRequired, pin, pin},
 	} {
-		c.Spec.Security = &ichorv1alpha1.TalosClusterSecurity{SecureBoot: &ichorv1alpha1.TalosClusterSecureBoot{Mode: tc.mode}}
+		sb := &ichorv1alpha1.TalosClusterSecureBoot{Mode: tc.mode}
+		c.Spec.Security = &ichorv1alpha1.TalosClusterSecurity{SecureBoot: sb}
 
 		if got := secureboot.InstallerImageFor(c, tc.image); got != tc.want {
 			t.Errorf("%s: = %q, want %q", tc.name, got, tc.want)

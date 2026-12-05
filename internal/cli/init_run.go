@@ -43,7 +43,6 @@ import (
 	"github.com/maeshinshin/ichor/pkg/ichorconfig"
 	"github.com/maeshinshin/ichor/pkg/release"
 	"github.com/maeshinshin/ichor/pkg/render"
-	"github.com/maeshinshin/ichor/pkg/secureboot"
 	"github.com/maeshinshin/ichor/pkg/typedconfig"
 )
 
@@ -239,8 +238,8 @@ func runInit(ctx context.Context, opts initOptions, deps initDeps) (err error) {
 			},
 			Endpoint: opts.NodeEndpoint,
 			Role:     roleControlPlane,
-			// An empty image installs only from a boot asset Image Factory built; the stock one is named explicitly.
-			Install: &ichorv1alpha1.TalosMachineInstall{Disk: *installDisk, Image: secureboot.ClusterInstallerImage(cluster, false)},
+			// An empty image is the cluster's installer at its current version and schematic, resolved at render (ADR 0076).
+			Install: &ichorv1alpha1.TalosMachineInstall{Disk: *installDisk},
 			Network: network,
 			// init is the special case of approving the first control
 			// plane (architecture.md's "Bootstrap": "Adding later nodes

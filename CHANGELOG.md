@@ -63,6 +63,75 @@
   paused (ADR 0133).
 - A finished Talos upgrade no longer shows a schematic set after it.
 
+## v0.3.8 (2026-12-01)
+
+A patch release of fixes to v0.3.7. No CRD field is added or removed.
+
+### Fixes
+
+- `ichor bootstrap cni --kube-proxy enabled` refuses when no `kube-system/kube-proxy`
+  DaemonSet exists, instead of installing Cilium with replacement off and leaving Services
+  unrouted. `ichor adopt` refuses the same case on its install-Cilium path. The
+  `replaced` refusal offers deleting the DaemonSet only if kube-proxy is disabled in Talos.
+- The default-deny Cilium policy is applied after every allow policy, by `ichor init`, the
+  installer and the chart bundle, so a failed allow leaves no deny in place.
+- The controller may update and delete only the five Cilium network policies it writes,
+  not `ichor-default-deny` or the chart's allow policies.
+- The Cilium values check renders `k8sServiceHostRef`, so the chart's own refusal reaches
+  admission instead of failing every Helm Job. `k8sServiceHost: auto` is refused, since
+  Talos creates no cluster-info. In `replaced` mode `k8sServiceHostRef` is an owned key.
+  ADR 0099 and 0159 are amended.
+- UI: a blocked operation shows the Paused condition's message as its reason.
+- UI and `ichor init`: machine network settings refuse more than 4 addresses or DNS
+  servers, zoned addresses and IPv4-mapped IPv6, as the CRD does.
+- UI: the user-name check requires a leading letter and the hostname check limits each
+  label to 63 characters, as the CRDs do.
+- The controller starts only one Cilium Helm Job per cluster at a time, so a values edit
+  or a second node joining no longer starts a second Job that marks the running upgrade's
+  release record failed.
+- A slow or unanswered credential request no longer blocks the node, effective-config and
+  kubeconfig pages for other callers or clusters.
+- `ichor adopt` re-run and `ichor create user --bootstrap` now finish an administrator that
+  was created but whose password was never stored, instead of leaving nobody able to sign in.
+- `ichor reclaim node` retries a write conflict when registering the node's address, and a
+  failure names `spec.discovery.addresses` and the address to add by hand.
+- Security: an editor without the `approve` right can no longer move an approved
+  TalosMachine to another cluster or promote it to control plane.
+- Security: an external identity provider can no longer map a user or group into `ichor:`.
+  The rendered kube-apiserver authentication rules refuse `ichor:` for external issuers,
+  and the CRD refuses an external `usernamePrefix` or `groupsPrefix` that is `ichor:`,
+  starts with it, or is the start of it. The control planes roll this out with an API
+  server restart, with no reboot.
+- The refusal for `k8sServiceHost`/`k8sServicePort` in replaced mode was cut off
+  mid-sentence.
+- The controller writes its release-check egress policy back within 30 seconds of a
+  deletion. The installer-image policy is rechecked every 30 seconds.
+- The installer Role no longer grants `patch` on Deployments.
+- An approved control plane can no longer leave its cluster through an update. A role
+  change or a cluster change is refused; remove the machine and add it again instead. An
+  un-approve is admitted only when quorum allows it.
+- Removing a machine that is still an etcd member takes it out of etcd before any reset,
+  whatever its `spec.role`. A removal that cannot read the member list waits instead of
+  resetting.
+- A `TalosConfigPatch` `machine.etcFiles` entry may leave out `mode` or `contents`, as
+  Talos allows. An omitted mode becomes 0644.
+
+### Docs
+
+- concepts/cni.md lists every Ichor-owned Cilium key with its kube-proxy mode, and the CRD
+  comment points to it. The network-policies page lists all five controller policies.
+- The CSR approver, the Talos `os:admin` identity, and `KubeProxyConfig` going on control
+  planes only are documented.
+
+### CI
+
+- goreleaser reuses its draft release when a run is repeated after a cancelled upload.
+- The test gate runs the e2e label guard it was skipping.
+
+### Dependencies
+
+- cross-spawn 7.1.2 in the docs site and the UI's development tools (GHSA-ghv9-86vm-4v8m); nothing in the shipped UI bundle used it.
+
 ## v0.3.7 (2026-11-29)
 
 A patch release of fixes to v0.3.6. No CRD field is added or removed.

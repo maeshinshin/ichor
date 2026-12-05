@@ -65,6 +65,10 @@ A patch release of fixes to v0.3.8. No CRD field is added or removed.
 - `ichor adopt` now checks, before writing anything, that the caller may set a machine endpoint outside the cluster's discovery, and an installer image other than the cluster's own.
 - A non-admin adopt used to stop part-way with the cluster already written.
 
+### CI
+
+- The release keeps its build artifacts for 14 days, so an approval can wait.
+
 ## v0.3.8 (2026-12-01)
 
 A patch release of fixes to v0.3.7. No CRD field is added or removed.

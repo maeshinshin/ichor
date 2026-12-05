@@ -27,7 +27,7 @@ from the SecureBoot images. Image Factory (`spec.imageFactoryURL`, default
 | Mode | Behaviour |
 |---|---|
 | `Off` (or unset) | Nothing changes. A node that nevertheless runs SecureBoot is still upgraded with the SecureBoot installer (the stock one writes an unsigned UKI the firmware refuses); its `SecureBoot` condition says the mode and node disagree |
-| `Preferred` | Where Ichor picks the installer it picks the SecureBoot variant: a Talos upgrade of a UKI node, or an approval with a disk and no `--install-image` (recorded in `spec.install.image`). Machines without SecureBoot are reported and left alone |
+| `Preferred` | Where Ichor picks the installer it picks the SecureBoot variant: a Talos upgrade of a UKI node, or an approval with a disk and no `--install-image` (`spec.install.image` stays empty and renders the SecureBoot installer). Machines without SecureBoot are reported and left alone |
 | `Required` | As `Preferred`, plus: a TPM disk key renders `checkSecurebootStatusOnEnroll: true` (unless `requireSecureBoot: false`); the webhook refuses `Required` while an approved machine lacks SecureBoot, unless the cluster carries `ichor.maesh.dev/confirm-secureboot-reinstall: "true"`; and the controller sends no first configuration to a maintenance-mode machine that booted without SecureBoot (`Ready=False`, reason `SecureBootRequired`) |
 
 An installed node without SecureBoot is reported (`SecureBoot=False`), never

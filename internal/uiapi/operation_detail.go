@@ -157,11 +157,17 @@ func upgradeTarget(op *ichorv1alpha1.TalosOperation, live string) string {
 		return op.Status.ToVersion
 	}
 
-	if op.Status.Phase == ichorv1alpha1.TalosOperationPhaseCompleted || op.Status.Phase == ichorv1alpha1.TalosOperationPhasePaused {
+	if finishedOrPaused(op) {
 		return ""
 	}
 
 	return live
+}
+
+// finishedOrPaused is when the live spec may already belong to a later change, so it no longer describes
+// the operation's run.
+func finishedOrPaused(op *ichorv1alpha1.TalosOperation) bool {
+	return op.Status.Phase == ichorv1alpha1.TalosOperationPhaseCompleted || op.Status.Phase == ichorv1alpha1.TalosOperationPhasePaused
 }
 
 // fromTo is " from → to" when the starting version was recorded, else " to target".
@@ -218,7 +224,8 @@ func describeOperationNamed(out *pb.Operation, op *ichorv1alpha1.TalosOperation,
 				add("Target Talos version", to)
 			}
 
-			if cluster.Spec.Schematic != nil {
+			// The status stamps no schematic, so a finished or paused run cannot name the one it ran with.
+			if cluster.Spec.Schematic != nil && !finishedOrPaused(op) {
 				out.Summary += " (schematic " + shortID(cluster.Spec.Schematic.ID) + ")"
 
 				add("Schematic", cluster.Spec.Schematic.ID)

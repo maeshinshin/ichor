@@ -344,6 +344,53 @@ func TestPausedNodeActionWithoutStatusNamesTheMachineByHostname(t *testing.T) {
 	}
 }
 
+// The status stamps only the target version, not the schematic, so a finished Talos upgrade cannot say which
+// schematic it ran with: the cluster's live schematic may belong to a later change.
+func TestFinishedTalosUpgradeDoesNotShowALaterSchematic(t *testing.T) {
+	const schematicID = "abcdef0123456789abcdef"
+	cluster := &ichorv1alpha1.TalosCluster{Spec: ichorv1alpha1.TalosClusterSpec{
+		TalosVersion: opNewTalos, Schematic: &ichorv1alpha1.TalosClusterSchematic{ID: schematicID},
+	}}
+	op := func(phase string) *ichorv1alpha1.TalosOperation {
+		return &ichorv1alpha1.TalosOperation{
+			Annotations: map[string]string{ichorv1alpha1.OperationFromVersionAnnotation: opOldTalos},
+			Spec:        ichorv1alpha1.TalosOperationSpec{Kind: ichorv1alpha1.TalosOperationKindTalos},
+			Status:      ichorv1alpha1.TalosOperationStatus{Phase: phase, ToVersion: "v1.14.1"},
+		}
+	}
+
+	for _, phase := range []string{ichorv1alpha1.TalosOperationPhaseCompleted, ichorv1alpha1.TalosOperationPhasePaused} {
+		out := &pb.Operation{}
+		describeOperation(out, op(phase), cluster, nil)
+
+		if want := "Upgrade Talos " + opOldTalos + " → v1.14.1"; out.GetSummary() != want {
+			t.Fatalf("%s: summary = %q, want %q", phase, out.GetSummary(), want)
+		}
+
+		for _, d := range out.GetDetails() {
+			if d.GetKey() == "Schematic" {
+				t.Fatalf("%s: schematic detail shown: %q", phase, d.GetValue())
+			}
+		}
+	}
+
+	out := &pb.Operation{}
+	describeOperation(out, op(ichorv1alpha1.TalosOperationPhaseInProgress), cluster, nil)
+
+	if want := "Upgrade Talos " + opOldTalos + " → v1.14.1 (schematic abcdef012345…)"; out.GetSummary() != want {
+		t.Fatalf("running: summary = %q, want %q", out.GetSummary(), want)
+	}
+
+	found := false
+	for _, d := range out.GetDetails() {
+		found = found || (d.GetKey() == "Schematic" && d.GetValue() == schematicID)
+	}
+
+	if !found {
+		t.Fatalf("running: no Schematic detail in %v", out.GetDetails())
+	}
+}
+
 // "Installed Ichor version" is the version before the upgrade (the stamped from-version); once the
 // operation has Completed it is the old one, so the row goes (the summary keeps from → to).
 func TestIchorDetailsDropTheInstalledVersionOnceCompleted(t *testing.T) {

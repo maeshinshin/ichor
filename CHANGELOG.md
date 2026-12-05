@@ -158,6 +158,7 @@ A patch release of fixes to v0.3.7. No CRD field is added or removed.
   current version. The controller records it in `status.toVersion` when the operation
   starts; an operation that started before this shows no target once it is finished or
   paused (ADR 0133).
+- A finished Talos upgrade no longer shows a schematic set after it.
 
 ## v0.3.7 (2026-11-29)
 

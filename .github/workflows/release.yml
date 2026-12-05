@@ -144,7 +144,8 @@ jobs:
           path: |
             bin/oci/
             bin/verifyimage
-          retention-days: 1
+          # An approval-gated job downloads this, and an approval can wait days.
+          retention-days: 14
           if-no-files-found: error
 
   publish-core:
@@ -193,7 +194,8 @@ jobs:
         with:
           name: release-digests
           path: bin/digests.txt
-          retention-days: 1
+          # An approval-gated job downloads this, and an approval can wait days.
+          retention-days: 14
           if-no-files-found: error
 
   installer:
@@ -240,7 +242,8 @@ jobs:
           path: |
             bin/oci/ichor-installer/
             bin/chart/
-          retention-days: 1
+          # An approval-gated job downloads this, and an approval can wait days.
+          retention-days: 14
           if-no-files-found: error
 
   publish:

@@ -213,7 +213,7 @@ func BuildConfig(
 		}
 	}
 
-	cfg, err = injectInstall(cfg, contract, m)
+	cfg, err = injectInstall(cfg, contract, cluster, m)
 	if err != nil {
 		return nil, err
 	}

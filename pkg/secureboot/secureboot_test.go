@@ -314,3 +314,32 @@ func TestClusterCondition(t *testing.T) {
 		t.Errorf("no machines: %+v", c)
 	}
 }
+
+func TestTracksCluster(t *testing.T) {
+	t.Parallel()
+
+	const other = "aaaa67988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
+
+	c := &ichorv1alpha1.TalosCluster{}
+	c.Spec.TalosVersion = "v1.14.1"
+	c.Spec.Schematic = &ichorv1alpha1.TalosClusterSchematic{ID: other}
+
+	for _, tc := range []struct {
+		name, image string
+		want        bool
+	}{
+		{"empty", "", true},
+		{"cluster schematic, old version", "factory.talos.dev/metal-installer/" + other + ":v1.14.0", true},
+		{"stock schematic, old version", "factory.talos.dev/metal-installer/" + schematic + ":v1.13.2", true},
+		{"secureboot", "factory.talos.dev/metal-installer-secureboot/" + other + ":v1.14.1", true},
+		{"digest form", "factory.talos.dev/metal-installer/" + other + "@sha256:" + strings.Repeat("a", 64), false},
+		{"another host", "registry.example.test/metal-installer/" + other + ":v1.14.1", false},
+		{"another schematic", "factory.talos.dev/metal-installer/" + strings.Repeat("b", 64) + ":v1.14.1", false},
+		{"another path", "factory.talos.dev/installer/" + other + ":v1.14.1", false},
+		{"no tag", "factory.talos.dev/metal-installer/" + other, false},
+	} {
+		if got := secureboot.TracksCluster(c, tc.image); got != tc.want {
+			t.Errorf("%s: TracksCluster(%q) = %v, want %v", tc.name, tc.image, got, tc.want)
+		}
+	}
+}

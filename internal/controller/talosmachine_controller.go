@@ -67,6 +67,7 @@ import (
 	"github.com/maeshinshin/ichor/pkg/deleteguard"
 	"github.com/maeshinshin/ichor/pkg/fieldmeta"
 	"github.com/maeshinshin/ichor/pkg/render"
+	"github.com/maeshinshin/ichor/pkg/secureboot"
 )
 
 // controllerIdentity is this component's stable logical name: the clusterlock.Acquire identity (stable
@@ -367,6 +368,8 @@ func (r *TalosMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		return r.retryLater(ctx, &m, reasonConfigDiffFailed,
 			"comparing current and rendered configuration failed")
 	}
+
+	paths = dropTrackedInstallImage(paths, &cluster, &m)
 
 	if len(paths) == 0 {
 		m.Status.AppliedConfigHash = hash
@@ -1112,4 +1115,22 @@ func (r *TalosMachineReconciler) reportHold(
 	return ctrl.Result{RequeueAfter: reachabilityRecheck}, true, r.ready(ctx, m, metav1.ConditionFalse, reasonAdoptionHeld,
 		fmt.Sprintf("held by %s, nothing was applied (drifted paths: %s)",
 			ichorv1alpha1.TalosMachineHoldApplyAnnotation, strings.Join(paths, ", ")))
+}
+
+// installImagePaths are the changed paths that name a machine's install image: machine.install.image and the v1.14
+// UnattendedInstallConfig's installer.image.
+var installImagePaths = []string{"machine.install.image", "UnattendedInstallConfig.installer.image"}
+
+// dropTrackedInstallImage removes the install image from the changed paths of a machine whose image follows its
+// cluster (secureboot.TracksCluster). Render resolves such an image to the cluster's current installer, so a node
+// installed or approved at an older version differs in that one field after every cluster upgrade; it is read
+// only when Talos installs, and a node that is installed has no use for it, so the difference is recorded as
+// matching instead of an InstallTimeOnlyChange. A pinned image is not touched: a change to it still needs a
+// reset and reinstall.
+func dropTrackedInstallImage(paths []string, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine) []string {
+	if m.Spec.Install == nil || !secureboot.TracksCluster(cluster, m.Spec.Install.Image) {
+		return paths
+	}
+
+	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return slices.Contains(installImagePaths, p) })
 }

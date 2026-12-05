@@ -56,7 +56,7 @@ const (
 
 	kubeProxyReplaced = "replaced"
 
-	pinnedVersion     = 4
+	pinnedVersion     = 5
 	pinnedFingerprint = "sha256:37317aae2fdd310eeda658e9257ee70910ba87e83f42fa6ab98dfeda026ee5c6"
 )
 

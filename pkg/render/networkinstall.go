@@ -31,6 +31,7 @@ import (
 	mv1alpha1 "github.com/siderolabs/talos/pkg/machinery/config/types/v1alpha1"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+	"github.com/maeshinshin/ichor/pkg/secureboot"
 )
 
 // ErrCNIUnsupported is returned for a cluster whose preset is not cilium. Rendering
@@ -87,13 +88,15 @@ func injectCNI(cfg coreconfig.Provider, contract *coreconfig.VersionContract) (c
 // injectInstall renders spec.install: the UnattendedInstallConfig document from the
 // v1.14 contract, machine.install before it. The two cannot coexist, so exactly one is produced.
 func injectInstall(
-	cfg coreconfig.Provider, contract *coreconfig.VersionContract, m *ichorv1alpha1.TalosMachine,
+	cfg coreconfig.Provider, contract *coreconfig.VersionContract, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine,
 ) (coreconfig.Provider, error) {
 	if m.Spec.Install == nil {
 		return cfg, nil
 	}
 
 	install := m.Spec.Install
+	// An empty or default-shaped image follows the cluster's current version and schematic (ADR 0076).
+	image := secureboot.InstallerImageFor(cluster, install.Image)
 
 	if contract.UnattendedInstallConfig() {
 		match, err := diskExpression(install.Disk)
@@ -102,7 +105,7 @@ func injectInstall(
 		}
 
 		doc := runtime.NewUnattendedInstallConfigV1Alpha1()
-		doc.Installer.Image = install.Image
+		doc.Installer.Image = image
 		doc.ProvisioningSpec.Wipe = new(install.Wipe)
 		doc.ProvisioningSpec.DiskSelector.Match = match
 
@@ -110,7 +113,7 @@ func injectInstall(
 	}
 
 	//nolint:staticcheck // see below
-	inst := &mv1alpha1.InstallConfig{InstallImage: install.Image, InstallWipe: trueOrNil(install.Wipe)}
+	inst := &mv1alpha1.InstallConfig{InstallImage: image, InstallWipe: trueOrNil(install.Wipe)}
 
 	switch d := install.Disk; {
 	case d.WWID != "":

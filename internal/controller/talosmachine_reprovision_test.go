@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -31,6 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+	"github.com/maeshinshin/ichor/pkg/secureboot"
 	"github.com/maeshinshin/ichor/pkg/typedconfig"
 )
 
@@ -52,7 +54,12 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 		maint    *fakeMaintenanceClient
 		recorder *record.FakeRecorder
 		r        *TalosMachineReconciler
+		// installImage, when set, gives the machine a spec.install (the cluster patch then carries no machine.install)
+		// whose image it names for the cluster.
+		installImage func(*ichorv1alpha1.TalosCluster) string
 	)
+
+	BeforeEach(func() { installImage = nil })
 
 	// setup builds a machine that converged once (an applied hash, a stored time, Provisioned=True)
 	// and whose node now answers only the maintenance API with the recorded identity.
@@ -64,7 +71,10 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 		wipe := false
 		cfg := minimalConfigSkeleton()
 		cfg.Machine.Type = role
-		cfg.Machine.Install = &typedconfig.InstallConfig{InstallDisk: provDisk, InstallWipe: &wipe}
+		if installImage == nil {
+			cfg.Machine.Install = &typedconfig.InstallConfig{InstallDisk: provDisk, InstallWipe: &wipe}
+		}
+
 		newTestPatch(cluster.Name, layerCluster, nil, cfg)
 
 		machine = newTestMachine(cluster.Name, true)
@@ -74,6 +84,13 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 		got.Spec.Identity.Serial = provSerial
 		got.Spec.Identity.MACAddresses = []string{provMAC}
 		got.Spec.Hostname = hostname
+
+		if installImage != nil {
+			got.Spec.Install = &ichorv1alpha1.TalosMachineInstall{
+				Disk: ichorv1alpha1.TalosMachineDisk{DevPath: provDisk}, Image: installImage(cluster),
+			}
+		}
+
 		Expect(k8sClient.Update(ctx, got)).To(Succeed())
 
 		got = fetchMachine(machine)
@@ -143,6 +160,54 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 		Expect(readyCondition(got).Reason).To(Equal(reasonConverged))
 		Expect(apimeta.FindStatusCondition(got.Status.Conditions, conditionProvisioned).Status).To(Equal(metav1.ConditionTrue))
 		Expect(maint.applyCalls).To(HaveLen(1))
+	})
+
+	// A machine's install image follows its cluster unless it is a deliberate pin: the image an approval
+	// stored at an older version or schematic must not be what a wiped node installs.
+	Describe("with an install image", func() {
+		stock := func(c *ichorv1alpha1.TalosCluster) string { return secureboot.ClusterInstallerImage(c, false) }
+
+		moveCluster := func(change func(*ichorv1alpha1.TalosCluster)) {
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cluster), cluster)).To(Succeed())
+			change(cluster)
+			Expect(k8sClient.Update(ctx, cluster)).To(Succeed())
+		}
+
+		It("sends the cluster's new Talos version to a wiped node whose stored image is the old default", func() {
+			installImage = stock
+			setup(roleWorker)
+			moveCluster(func(c *ichorv1alpha1.TalosCluster) { c.Spec.TalosVersion = "v1.14.4" })
+
+			reconcileOnce()
+			Expect(maint.applyCalls).To(HaveLen(1))
+			Expect(string(maint.applyCalls[0])).To(ContainSubstring(stock(cluster)))
+			Expect(string(maint.applyCalls[0])).To(ContainSubstring(":v1.14.4"))
+			Expect(string(maint.applyCalls[0])).NotTo(ContainSubstring(":" + testTalosVersion))
+		})
+
+		It("sends the cluster's new schematic (a storage preset's extensions) to a wiped node", func() {
+			installImage = stock
+			setup(roleWorker)
+			moveCluster(func(c *ichorv1alpha1.TalosCluster) {
+				c.Spec.Schematic = &ichorv1alpha1.TalosClusterSchematic{ID: strings.Repeat("c", 64)}
+			})
+
+			reconcileOnce()
+			Expect(maint.applyCalls).To(HaveLen(1))
+			Expect(string(maint.applyCalls[0])).To(ContainSubstring("/metal-installer/" + strings.Repeat("c", 64) + ":"))
+		})
+
+		It("keeps an image on another host verbatim", func() {
+			const pin = "registry.example.test/metal-installer/aaaa:v1.13.0"
+
+			installImage = func(*ichorv1alpha1.TalosCluster) string { return pin }
+			setup(roleWorker)
+			moveCluster(func(c *ichorv1alpha1.TalosCluster) { c.Spec.TalosVersion = "v1.14.4" })
+
+			reconcileOnce()
+			Expect(maint.applyCalls).To(HaveLen(1))
+			Expect(string(maint.applyCalls[0])).To(ContainSubstring(pin))
+		})
 	})
 
 	It("keeps refusing a node whose identity is not the approved one", func() {

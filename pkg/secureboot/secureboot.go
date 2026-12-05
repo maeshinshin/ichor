@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/go-containerregistry/pkg/name"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
@@ -58,17 +59,57 @@ func installerImage(host, schematic, version string, secureBoot bool) string {
 // ClusterInstallerImage is InstallerImage for cluster's schematic (spec.schematic, else the stock
 // installer's), spec.talosVersion and Image Factory (spec.imageFactoryURL, else the stock one).
 func ClusterInstallerImage(cluster *ichorv1alpha1.TalosCluster, secureBoot bool) string {
-	schematic := upgrade.DefaultSchematic
+	return installerImage(clusterHost(cluster), clusterSchematic(cluster), cluster.Spec.TalosVersion, secureBoot)
+}
+
+func clusterSchematic(cluster *ichorv1alpha1.TalosCluster) string {
 	if cluster.Spec.Schematic != nil && cluster.Spec.Schematic.ID != "" {
-		schematic = cluster.Spec.Schematic.ID
+		return cluster.Spec.Schematic.ID
 	}
 
-	host := imageFactoryHost
+	return upgrade.DefaultSchematic
+}
+
+func clusterHost(cluster *ichorv1alpha1.TalosCluster) string {
 	if u, err := url.Parse(cluster.Spec.FactoryURL()); err == nil && u.Host != "" {
-		host = u.Host // the webhook refuses anything but an https URL with a host, so this is the host[:port]
+		return u.Host // the webhook refuses anything but an https URL with a host, so this is the host[:port]
 	}
 
-	return installerImage(host, schematic, cluster.Spec.TalosVersion, secureBoot)
+	return imageFactoryHost
+}
+
+// TracksCluster reports whether a machine's install image follows its cluster: it is empty, or it is
+// default-shaped, the cluster's Image Factory host and installer path (stock or SecureBoot) with the
+// cluster's current schematic or the stock one, at any version tag. Anything else (another host or
+// schematic, a digest, a mirror path) is a deliberate pin. Render resolves a tracking image to
+// ClusterInstallerImage; the gates ask no node-root right for it.
+func TracksCluster(cluster *ichorv1alpha1.TalosCluster, image string) bool {
+	if image == "" {
+		return true
+	}
+
+	tag, err := name.NewTag(image, name.StrictValidation) // a digest reference is not a tag, so it is a pin
+	if err != nil || tag.RegistryStr() != clusterHost(cluster) {
+		return false
+	}
+
+	for _, schematic := range []string{clusterSchematic(cluster), upgrade.DefaultSchematic} {
+		if r := tag.RepositoryStr(); r == installer+"/"+schematic || r == installerSecure+"/"+schematic {
+			return true
+		}
+	}
+
+	return false
+}
+
+// InstallerImageFor is the install image to render for image: the cluster's installer (its SecureBoot
+// variant when the mode is not Off) when image tracks the cluster, else image as stored.
+func InstallerImageFor(cluster *ichorv1alpha1.TalosCluster, image string) string {
+	if !TracksCluster(cluster, image) {
+		return image
+	}
+
+	return ClusterInstallerImage(cluster, Mode(cluster.Spec.Security) != ichorv1alpha1.SecureBootOff)
 }
 
 // IsSecureBootInstaller reports whether image names a SecureBoot installer (the stock Image

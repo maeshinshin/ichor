@@ -31,6 +31,7 @@ A patch release of fixes to v0.3.8. No CRD field is added or removed.
 - **Render version 4.** Audit policies and credential-provider configs with an empty
   TypeMeta now render `apiVersion` and `kind`, so the rendered bytes change for the same
   CRs.
+- Approve and init store the install image empty when it follows the cluster; any other image is a pin.
 
 ### Fixes
 
@@ -64,6 +65,8 @@ A patch release of fixes to v0.3.8. No CRD field is added or removed.
   paused (ADR 0133).
 - `ichor adopt` now checks, before writing anything, that the caller may set a machine endpoint outside the cluster's discovery, and an installer image other than the cluster's own.
 - A non-admin adopt used to stop part-way with the cluster already written.
+- A wiped node re-provisions with the cluster's current Talos version and schematic. A machine's install image is stored empty unless it is pinned.
+- A finished Talos upgrade no longer shows a schematic set after it.
 
 ### CI
 

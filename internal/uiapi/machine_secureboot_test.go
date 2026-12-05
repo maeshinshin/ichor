@@ -27,8 +27,8 @@ import (
 	"github.com/maeshinshin/ichor/pkg/upgrade"
 )
 
-// An approval that names a disk and no installer image gets the installer of the cluster's
-// schematic and Talos version: the SecureBoot one when the cluster's mode is not Off.
+// An approval that names a disk and no installer image, or the cluster's own, stores none: the image follows the
+// cluster and render resolves it (ADR 0076).
 var _ = Describe("ApproveMachine installer default", func() {
 	approve := func(mode, image string) *ichorv1alpha1.TalosMachine {
 		cluster := newTestCluster("does-not-exist")
@@ -51,19 +51,14 @@ var _ = Describe("ApproveMachine installer default", func() {
 		return fetchTestMachine(m)
 	}
 
-	const secureBootPrefix = "factory.talos.dev/metal-installer-secureboot/"
-
-	It("fills in the SecureBoot installer for Preferred and Required", func() {
-		for _, mode := range []string{ichorv1alpha1.SecureBootPreferred, ichorv1alpha1.SecureBootRequired} {
-			got := approve(mode, "")
-			Expect(got.Spec.Install.Image).To(Equal(secureBootPrefix + upgrade.DefaultSchematic + ":" + fixtureTalos))
+	It("stores no image for an approval that names none or the cluster's own, whatever the mode", func() {
+		for _, mode := range []string{"", ichorv1alpha1.SecureBootOff, ichorv1alpha1.SecureBootPreferred, ichorv1alpha1.SecureBootRequired} {
+			Expect(approve(mode, "").Spec.Install.Image).To(BeEmpty(), mode)
+			Expect(approve(mode, "factory.talos.dev/metal-installer/"+upgrade.DefaultSchematic+":"+fixtureTalos).Spec.Install.Image).To(BeEmpty(), mode)
 		}
 	})
 
-	It("names the plain installer when the mode is Off or unset, and keeps an image the user named", func() {
-		const plain = "factory.talos.dev/metal-installer/" + upgrade.DefaultSchematic + ":" + fixtureTalos
-		Expect(approve("", "").Spec.Install.Image).To(Equal(plain))
-		Expect(approve(ichorv1alpha1.SecureBootOff, "").Spec.Install.Image).To(Equal(plain))
+	It("keeps an image the user named that is a pin", func() {
 		Expect(approve(ichorv1alpha1.SecureBootRequired, "registry.example/installer:v1").Spec.Install.Image).To(Equal("registry.example/installer:v1"))
 	})
 })

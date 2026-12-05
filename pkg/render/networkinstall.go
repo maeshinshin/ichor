@@ -88,7 +88,8 @@ func injectCNI(cfg coreconfig.Provider, contract *coreconfig.VersionContract) (c
 // injectInstall renders spec.install: the UnattendedInstallConfig document from the
 // v1.14 contract, machine.install before it. The two cannot coexist, so exactly one is produced.
 func injectInstall(
-	cfg coreconfig.Provider, contract *coreconfig.VersionContract, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine,
+	cfg coreconfig.Provider, contract *coreconfig.VersionContract,
+	cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine,
 ) (coreconfig.Provider, error) {
 	if m.Spec.Install == nil {
 		return cfg, nil

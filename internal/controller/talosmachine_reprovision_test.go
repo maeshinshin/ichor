@@ -176,12 +176,12 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 		It("sends the cluster's new Talos version to a wiped node whose stored image is the old default", func() {
 			installImage = stock
 			setup(roleWorker)
-			moveCluster(func(c *ichorv1alpha1.TalosCluster) { c.Spec.TalosVersion = "v1.14.4" })
+			moveCluster(func(c *ichorv1alpha1.TalosCluster) { c.Spec.TalosVersion = patchB })
 
 			reconcileOnce()
 			Expect(maint.applyCalls).To(HaveLen(1))
 			Expect(string(maint.applyCalls[0])).To(ContainSubstring(stock(cluster)))
-			Expect(string(maint.applyCalls[0])).To(ContainSubstring(":v1.14.4"))
+			Expect(string(maint.applyCalls[0])).To(ContainSubstring(":" + patchB))
 			Expect(string(maint.applyCalls[0])).NotTo(ContainSubstring(":" + testTalosVersion))
 		})
 
@@ -202,7 +202,7 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 
 			installImage = func(*ichorv1alpha1.TalosCluster) string { return pin }
 			setup(roleWorker)
-			moveCluster(func(c *ichorv1alpha1.TalosCluster) { c.Spec.TalosVersion = "v1.14.4" })
+			moveCluster(func(c *ichorv1alpha1.TalosCluster) { c.Spec.TalosVersion = patchB })
 
 			reconcileOnce()
 			Expect(maint.applyCalls).To(HaveLen(1))

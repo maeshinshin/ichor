@@ -218,7 +218,8 @@ func TestAdoptMapsClassAValuesOfAForeignCluster(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				want := &ichorv1alpha1.TalosMachineInstall{Disk: ichorv1alpha1.TalosMachineDisk{DevPath: classADisk}, Image: image, Wipe: tc.wipe}
+				// The node's own default installer follows the cluster, so it is stored empty (ADR 0076); `image` is what the node runs.
+				want := &ichorv1alpha1.TalosMachineInstall{Disk: ichorv1alpha1.TalosMachineDisk{DevPath: classADisk}, Image: "", Wipe: tc.wipe}
 				if !jsonEqual(m.Spec.Install, want) {
 					t.Errorf("%s: spec.install = %+v, want %+v", name, m.Spec.Install, want)
 				}

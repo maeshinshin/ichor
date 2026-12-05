@@ -633,6 +633,15 @@ func loadAdoption(ctx context.Context, clusterName, namespace string, deps adopt
 		return nil, err
 	}
 
+	// A node's own default-shaped installer follows the cluster from here on (ADR 0076): stored empty.
+	if st.cluster != nil {
+		for _, n := range st.nodes {
+			if inst := n.M.Spec.Install; inst != nil && secureboot.TracksCluster(st.cluster, inst.Image) {
+				inst.Image = ""
+			}
+		}
+	}
+
 	// checkControllerNamespace made --namespace the controller's namespace, where it reads
 	// authSecretRef Secrets from, so the CLI resolves the same ones.
 	if st.sys, err = render.ResolveSystemInputs(ctx, deps.K8s, namespace, st.cluster); err != nil {
@@ -1826,8 +1835,7 @@ func checkInstallImageRight(ctx context.Context, c client.Client, cluster *ichor
 	var foreign []string
 
 	for _, n := range nodes {
-		if inst := n.M.Spec.Install; inst != nil && inst.Image != "" &&
-			inst.Image != secureboot.ClusterInstallerImage(cluster, false) && inst.Image != secureboot.ClusterInstallerImage(cluster, true) {
+		if inst := n.M.Spec.Install; inst != nil && !secureboot.TracksCluster(cluster, inst.Image) {
 			foreign = append(foreign, inst.Image)
 		}
 	}

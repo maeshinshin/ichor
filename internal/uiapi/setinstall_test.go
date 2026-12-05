@@ -103,8 +103,8 @@ func TestSetMachineInstallRefusesAPendingMachine(t *testing.T) {
 	}
 }
 
-// An install target that names no image gets the cluster's installer: the SecureBoot variant when the mode is not Off,
-// the plain one otherwise. An image the caller named is kept, and a cluster that cannot be read writes nothing.
+// An install target that names no image, or the cluster's own installer at any version, is stored with no image: it
+// follows the cluster (ADR 0076) and render resolves it, the SecureBoot variant when the mode is not Off. An image the caller named is kept, and a cluster that cannot be read writes nothing.
 func TestSetMachineInstallNamesTheInstallerImage(t *testing.T) {
 	const (
 		stock  = "factory.talos.dev/metal-installer/" + upgrade.DefaultSchematic + ":" + fixtureTalos
@@ -114,10 +114,13 @@ func TestSetMachineInstallNamesTheInstallerImage(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, image, want string
 	}{
-		{"mode off", ichorv1alpha1.SecureBootOff, "", stock},
-		{"mode unset", "", "", stock},
-		{"mode preferred", ichorv1alpha1.SecureBootPreferred, "", secure},
-		{"mode required", ichorv1alpha1.SecureBootRequired, "", secure},
+		{"mode off", ichorv1alpha1.SecureBootOff, "", ""},
+		{"mode unset", "", "", ""},
+		{"mode preferred", ichorv1alpha1.SecureBootPreferred, "", ""},
+		{"mode required", ichorv1alpha1.SecureBootRequired, "", ""},
+		{"own installer", ichorv1alpha1.SecureBootOff, stock, ""},
+		{"own installer, secureboot variant", ichorv1alpha1.SecureBootOff, secure, ""},
+		{"own installer at an older version", ichorv1alpha1.SecureBootOff, "factory.talos.dev/metal-installer/" + upgrade.DefaultSchematic + ":v1.13.0", ""},
 		{"named image kept", ichorv1alpha1.SecureBootRequired, "registry.example/installer:v1", "registry.example/installer:v1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

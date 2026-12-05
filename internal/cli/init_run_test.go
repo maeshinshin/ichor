@@ -382,7 +382,7 @@ func TestRunInit_MergeKubeconfig(t *testing.T) {
 
 // The first machine names its installer. An empty image installs only from a boot asset Image
 // Factory built, which a node reset from an existing Talos install is not.
-func TestRunInit_FirstMachineNamesTheStockInstaller(t *testing.T) {
+func TestRunInit_FirstMachineInstallImageFollowsTheCluster(t *testing.T) {
 	withTempHome(t)
 
 	k8sClient := fake.NewClientBuilder().WithScheme(newTestScheme(t)).Build()
@@ -404,9 +404,9 @@ func TestRunInit_FirstMachineNamesTheStockInstaller(t *testing.T) {
 		t.Fatalf("want one TalosMachine with spec.install, got %d machines", len(machines.Items))
 	}
 
-	const want = "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:" + testTalosVersion
-	if got := machines.Items[0].Spec.Install.Image; got != want {
-		t.Errorf("spec.install.image = %q, want %q", got, want)
+	// Empty is the cluster's installer at its current version and schematic, resolved at render (ADR 0076).
+	if got := machines.Items[0].Spec.Install.Image; got != "" {
+		t.Errorf("spec.install.image = %q, want it empty", got)
 	}
 }
 

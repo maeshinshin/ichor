@@ -1,6 +1,8 @@
 package v1alpha1
 
 import (
+	"strings"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -8,6 +10,7 @@ import (
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/pkg/secureboot"
+	"github.com/maeshinshin/ichor/pkg/upgrade"
 )
 
 // A machine install image other than the cluster's own installer needs update on
@@ -77,6 +80,27 @@ var _ = Describe("TalosMachine spec.install.image", func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(held), held)).To(Succeed())
 		held.Spec.Hostname = "renamed"
 		Expect(asUser(operator).Update(ctx, held)).To(Succeed())
+	})
+
+	It("admits an operator the cluster's installer at an older version, in either variant, but not another host or schematic", func() {
+		m := machine("")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(m), m)).To(Succeed())
+
+		for _, img := range []string{
+			"factory.talos.dev/metal-installer/" + upgrade.DefaultSchematic + ":v1.13.0",
+			"factory.talos.dev/metal-installer-secureboot/" + upgrade.DefaultSchematic + ":v1.13.0",
+		} {
+			m.Spec.Install.Image = img
+			Expect(asUser(operator).Update(ctx, m)).To(Succeed(), img)
+		}
+
+		for _, img := range []string{
+			"registry.example.test/metal-installer/" + upgrade.DefaultSchematic + ":v1.13.0",
+			"factory.talos.dev/metal-installer/" + strings.Repeat("a", 64) + ":v1.13.0",
+		} {
+			m.Spec.Install.Image = img
+			Expect(asUser(operator).Update(ctx, m)).To(MatchError(ContainSubstring("talosconfigpatches/node-root-fields")), img)
+		}
 	})
 
 	It("admits an admin a custom image", func() {

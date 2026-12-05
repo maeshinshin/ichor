@@ -112,7 +112,7 @@ func TestApproveAndSetInstallDiskRefuseACustomImageWithoutTheNodeRootVerb(t *tes
 
 	err = runSetInstallDiskCmd(context.Background(), c, &bytes.Buffer{}, "strong",
 		setInstallDiskOptions{Disk: setDiskWWID, Image: "evil.example/installer:v1.14.0"})
-	if connect.CodeOf(err) != connect.CodePermissionDenied || getMachine(t, k8s, "strong").Spec.Install.Image != own {
+	if connect.CodeOf(err) != connect.CodePermissionDenied || getMachine(t, k8s, "strong").Spec.Install.Image != "" {
 		t.Fatalf("set install-disk with a custom image: want a refusal and no write, got %v", err)
 	}
 }

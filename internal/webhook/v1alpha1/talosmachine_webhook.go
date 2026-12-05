@@ -284,7 +284,7 @@ func (v *TalosMachineCustomValidator) checkInstallImage(ctx context.Context, old
 			image, newObj.Spec.ClusterRef.Name, err)
 	}
 
-	if cluster != nil && (image == secureboot.ClusterInstallerImage(cluster, false) || image == secureboot.ClusterInstallerImage(cluster, true)) {
+	if cluster != nil && secureboot.TracksCluster(cluster, image) {
 		return nil
 	}
 

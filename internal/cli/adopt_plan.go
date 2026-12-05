@@ -176,6 +176,8 @@ func buildAdoptPlan(
 		return nil, fmt.Errorf("adopt: diffing node %q's current configuration: %w", m.Name, err)
 	}
 
+	paths = controller.DropTrackedInstallImage(paths, cluster, m)
+
 	// Ichor's own authenticator is not drift to capture when this adopt turns sign-in on and the render replaces it;
 	// otherwise nothing renders it, and the patch keeps it.
 	dropAuth := ichorAuth && own.IchorAuthenticator
@@ -251,6 +253,8 @@ func buildAdoptPlan(
 	if err != nil {
 		return nil, fmt.Errorf("adopt: verifying node %q's zero-drift patch: %w", m.Name, err)
 	}
+
+	left = controller.DropTrackedInstallImage(left, cluster, m)
 
 	if dropAuth {
 		left = slices.DeleteFunc(left, func(p string) bool { return underPath(p, kindKubeAuthenticationConfig) })
@@ -502,6 +506,7 @@ func probeVersionContract(
 
 			paths, err = controller.ChangedPaths(currentCfg, baseline)
 			if err == nil {
+				paths = controller.DropTrackedInstallImage(paths, trial, m)
 				_, _, probe.UnrepresentablePaths = groupChangedPaths(paths)
 			}
 		}

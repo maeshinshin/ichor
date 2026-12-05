@@ -416,14 +416,15 @@ func (s *Server) withInstallerImage(
 				"the install image you named is its own; make that cluster readable", m.Name, key, err))
 	}
 
-	if install.Image == "" {
-		install.Image = secureboot.ClusterInstallerImage(c, secureboot.Mode(c.Spec.Security) != ichorv1alpha1.SecureBootOff)
+	// An image that follows the cluster is stored empty: render resolves it to the cluster's installer at its
+	// current version and schematic (ADR 0076).
+	if secureboot.TracksCluster(c, install.Image) {
+		install.Image = ""
 
 		return install, nil
 	}
 
-	if install.Image == secureboot.ClusterInstallerImage(c, false) || install.Image == secureboot.ClusterInstallerImage(c, true) ||
-		m.Spec.Install != nil && m.Spec.Install.Image == install.Image {
+	if m.Spec.Install != nil && m.Spec.Install.Image == install.Image {
 		return install, nil
 	}
 

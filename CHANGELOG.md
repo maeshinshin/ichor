@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.9 (2026-12-02)
+## v0.3.9 (2026-12-06)
 
 A patch release of fixes to v0.3.8. No CRD field is added or removed.
 

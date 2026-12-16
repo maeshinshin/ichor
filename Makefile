@@ -181,7 +181,7 @@ GATE_KUBECONFIG ?= $(or $(KUBECONFIG),$(HOME)/.kube/config)
 GATE_CONTEXT ?=
 GATE_NAMESPACE ?= ichor-e2e
 GATE_REF ?= HEAD
-GATE_IMAGE ?= docker.io/library/golang:1.27.4-bookworm
+GATE_IMAGE ?= docker.io/library/golang:1.27.5-bookworm
 GATE_STORAGE_CLASS ?=
 GATE_CACHE_SIZE ?= 20Gi
 # GATE_NAMESPACE is not exported: its default would reach remote-gate, which requires it set; cluster-gate.sh defaults it.

@@ -35,6 +35,8 @@ A patch release of fixes to v0.3.8. No CRD field is added or removed.
 
 ### Fixes
 
+- Built with Go 1.27.5, which fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+
 - **An operator could reach root on every node through a `TalosConfigPatch`.** The
   built-in `ichor-operator` role could write static pods (a privileged pod with a host
   path of `/`), inline manifests, API-server arguments and other node-root fields, and

@@ -22,7 +22,7 @@ command: `nix develop -c <command>`), or install them yourself:
 
 | Tool | Used for |
 |---|---|
-| Go, 1.27.4 or newer (`go.mod`) | building the CLI and the images |
+| Go, 1.27.5 or newer (`go.mod`) | building the CLI and the images |
 | `ko` | the images, with no container runtime |
 | Node.js 24 | the UI, part of the same build |
 | GNU make | the `make` targets |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the gate (make test, then GOTOOLCHAIN=go1.27.4 make lint) for GATE_REF as one Job in a
+# Run the gate (make test, then GOTOOLCHAIN=go1.27.5 make lint) for GATE_REF as one Job in a
 # cluster, instead of on the workstation. make cluster-gate runs this; see the Makefile for the
 # variables. The source is git archive of GATE_REF: committed files only, uncommitted work is not sent.
 #   GATE_RENDER=1  print the PersistentVolumeClaim and Job manifests and exit; no cluster is contacted.
@@ -18,7 +18,7 @@ JOB=ichor-gate-$SHORT-$START
 PVC=ichor-gate-cache
 NS=${GATE_NAMESPACE:-ichor-e2e}
 KUBECONFIG_FILE=${GATE_KUBECONFIG:-${KUBECONFIG:-$HOME/.kube/config}}
-IMAGE=${GATE_IMAGE:-docker.io/library/golang:1.27.4-bookworm}
+IMAGE=${GATE_IMAGE:-docker.io/library/golang:1.27.5-bookworm}
 SC=${GATE_STORAGE_CLASS:-}
 CACHE_SIZE=${GATE_CACHE_SIZE:-20Gi}
 DEADLINE=${GATE_DEADLINE:-3600}
@@ -45,7 +45,7 @@ s=$(date +%s)
 make test; t=$?
 echo "GATE_STEP test exit=$t secs=$(( $(date +%s) - s ))"
 s=$(date +%s)
-GOTOOLCHAIN=go1.27.4 make lint; l=$?
+GOTOOLCHAIN=go1.27.5 make lint; l=$?
 echo "GATE_STEP lint exit=$l secs=$(( $(date +%s) - s ))"
 echo "GATE_SECONDS=$(( $(date +%s) - start ))"
 [ "$t" = 0 ] && [ "$l" = 0 ]

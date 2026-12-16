@@ -25,6 +25,8 @@ Group `ichor.maesh.dev`, version `v1alpha1`.
 | `MachineReclaim` | namespaced | A request to reclaim a machine; phases from `Inspecting` to `Done`, `Failed` or `Expired` | no |
 | `TalosCredentialRequest` | namespaced | A short-lived request for one certificate; the controller deletes it a couple of minutes after creation | no |
 
+Every namespaced kind lives in the controller's namespace: the webhook refuses to create one elsewhere (ADR 0175).
+
 A `TalosOperation` is created paused and marked `ichor.maesh.dev/awaits-approval`
 when a person must start it; `ichor approve operation` clears `spec.paused`.
 A `talos`, `kubernetes`, `config` or `node` operation that fails on a transient

@@ -53,6 +53,15 @@ Step 2 marks every control plane `APIServerRestartRequired`. kube-apiserver rest
 
 For a `Migrated=False` patch, write the setting in `spec.config` and clear `spec.documents` yourself. If this step fails, run `ichor migrate patches`; it is idempotent.
 
+## Objects outside the controller's namespace
+
+From v0.4.0 a new Ichor object can exist only in the controller's namespace (ADR 0175). One that an older release left elsewhere is flagged `OutsideControllerNamespace=True` and:
+
+- keeps working where it is; there is no supported move;
+- has its credential download, new operations, new backups, new patches and UI reclaim refused;
+- cannot be moved by deleting a `TalosMachine` and recreating it: the delete runs its removal finalizer, which acts on the real node;
+- is lost by a delete-then-recreate (`kubectl replace --force`, or a GitOps prune and recreate), because the recreate is refused.
+
 ## Reaching the nodes
 
 The controller applies a change that needs no reboot by itself. `ichor rollout config` rolls out only what waits for you: nodes at `RebootRequired`, and control planes at `APIServerRestartRequired` (the restart that sign-in needs). A migration alone changes nothing on a node, because a setting that only moved renders the same.

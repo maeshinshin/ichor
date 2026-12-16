@@ -2,68 +2,38 @@
 
 ## Unreleased
 
-### Security
+### Breaking changes
 
-- Built with Go 1.27.5, which fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+- **The webhook refuses to create the nine Ichor kinds outside the controller's
+  namespace** (`TalosCluster`, `TalosMachine`, `TalosConfigPatch`, `TalosOperation`,
+  `TalosEtcdBackup`, `TalosStorage`, `TalosCredentialRequest`, `MachineReclaim`,
+  `IchorUser`), naming the controller's namespace (ADR 0175). Updates and deletes are
+  still allowed. The webhook is `failurePolicy: Fail`.
+- **Existing objects outside the namespace get `OutsideControllerNamespace=True`** (eight
+  kinds) and keep reconciling. Credential download, new operations, backups and patches,
+  and UI reclaim are refused for them. They are never moved; recreate them in the
+  controller's namespace.
+- **`-n/--namespace` is hidden and deprecated** and accepts only the `--ichor-namespace`
+  value; a script passing another value fails before anything is written. `ichor ui -n`
+  and `ichor migrate patches -n` changed meaning, and `ichor ui` and
+  `ichor migrate patches` gain `--ichor-namespace`.
+- **A Helm install outside `ichor-system` must pass `--ichor-namespace`** to the CLI.
 
-- **An operator could reach root on every node through a `TalosConfigPatch`.** The
-  built-in `ichor-operator` role could write static pods (a privileged pod with a host
-  path of `/`), inline manifests, API-server arguments and other node-root fields, and
-  the controller renders them onto every node. Writing those fields now needs `update`
-  on `talosconfigpatches/node-root-fields`, which only `ichor-admin` holds (ADR 0176).
+### Features
 
-- **The node-root gate had three gaps.** An operator could retarget an admin's patch that
-  carries node-root fields to other nodes or clusters, relabel a machine (`spec.nodeLabels`)
-  under an admin's selector patch, and set `kernel.core_pattern`, `kernel.modprobe`,
-  `kernel.hotplug`, `kernel.poweroff_cmd` or `machine.network.extraHostEntries`. Each now
-  needs the same verb (ADR 0176).
-
-### Behaviour change
-
-- **Operators need an admin for static pods, inline manifests and the other node-root
-  patch fields.** The webhook refuses a `TalosConfigPatch` create or update by a user
-  without the verb when it sets or changes `machine.staticPods`, `machine.files`,
-  `machine.registries`, `cluster.inlineManifests`, `cluster.extraManifests`, the
-  control-plane `extraArgs`, `extraVolumes`, `env` and `image`, and the other fields in
-  ADR 0176. Editing or deleting a patch that already holds them, leaving them as they
-  are, needs nothing. A custom role that wrote these fields must be granted the verb.
-- **Every Ichor object lives in the controller's namespace.** The validating webhook
-  refuses to create a `TalosCluster`, `TalosMachine`, `TalosConfigPatch`,
-  `TalosOperation`, `TalosEtcdBackup`, `TalosStorage`, `TalosCredentialRequest`,
-  `MachineReclaim` or `IchorUser` anywhere else, naming the controller's namespace
-  (ADR 0175). Updates and deletes are still allowed. An object already outside keeps
-  reconciling and gets the informational condition `OutsideControllerNamespace`; it
-  is never moved or deleted, but a new operation, backup or patch beside it cannot be
-  created, so recreate such objects in the controller's namespace.
-- **`-n/--namespace` is hidden and deprecated on every command**, and accepts only the
-  controller's namespace. A script passing another value now fails before anything is
-  written.
+- `ichor set install-disk` sets a machine's install disk.
 
 ### Fixes
 
-- A wiped node re-provisions with the cluster's current Talos version and schematic. A
-  machine's install image is empty unless pinned: an empty image, or the cluster's own
-  installer at any version, follows the cluster and is resolved when the configuration is
-  rendered. A pinned image (another host, another schematic, a digest) is kept as written.
-- Setting or changing a TalosCluster's `spec.imageFactoryURL` or `spec.schematic.id` needs
-  `update` on `talosclusters/image-source`, which only `ichor-admin` holds. They choose the
-  installer image every node boots, so an operator could point the factory at their own host
-  and start a Talos upgrade. Unsetting them, or the stock values, needs nothing.
-- A generated bundle passphrase is shown before any file is replaced, in `ichor secrets
-  encrypt` and in every command that saves a bundle. If sealing `retired-keys.yaml` (or
-  the final sync) failed, the bundle was already sealed under a passphrase nobody saw.
-  Running `ichor secrets encrypt` again on an encrypted bundle now seals a leftover
-  plaintext `retired-keys.yaml` when the passphrase is given, and otherwise says it is
-  still plaintext and which command to run.
-- The UI can start a schematic-only Talos upgrade: a Talos target equal to the running
-  version no longer disables Review, and the plan says "nothing to do" when neither the
-  version nor the schematic changes. A Kubernetes target equal to the running version is
-  still refused.
-- A finished Talos or Kubernetes operation shows its own target, not the cluster's
-  current version. The controller records it in `status.toVersion` when the operation
-  starts; an operation that started before this shows no target once it is finished or
-  paused (ADR 0133).
-- A finished Talos upgrade no longer shows a schematic set after it.
+- The upgrade-time steps (sign-in, `rotate ca`, user bootstrap, the upgrade check Job and
+  the wait for `ichor-ui`) honour `--ichor-namespace`.
+- Automatic patching keeps covering clusters outside the controller's namespace. The
+  namespace webhook now exempts the `ichor-auto-patch` account; its dry run was denied, so
+  those clusters were never patched and an `AutoPatchForbidden` event repeated every minute.
+
+### Security
+
+- Built with Go 1.27.5, which fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
 
 ## v0.3.9 (2026-12-06)
 

@@ -59,5 +59,5 @@ func (h *ControllerNamespaceHandler) Handle(_ context.Context, req admission.Req
 	}
 
 	return admission.Denied(fmt.Sprintf("a new %s cannot be created in namespace %q: every Ichor object lives in the namespace of "+
-		"Ichor's controller, %q; create it there", req.Resource.Resource, req.Namespace, h.Namespace))
+		"Ichor's controller, %q; create it there", req.Kind.Kind, req.Namespace, h.Namespace))
 }

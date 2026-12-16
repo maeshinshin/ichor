@@ -541,7 +541,7 @@ func (c *keyRun) preflightMachine(
 			return fmt.Errorf("reading %q's configuration: %w", m.Name, err)
 		}
 
-		if err := runsRendered(m, current, rendered, plain); err != nil {
+		if err := runsRendered(c.cluster, m, current, rendered, plain); err != nil {
 			return err
 		}
 
@@ -1002,7 +1002,7 @@ func (c *keyRun) finalize(ctx context.Context) (ctrl.Result, error) {
 				return fmt.Errorf("ichor cannot reach %q: %w", m.Name, err)
 			}
 
-			if paths, err := changedPaths(current, rendered, hash); err != nil || len(paths) > 0 {
+			if paths, err := pendingPaths(c.cluster, m, current, rendered, hash); err != nil || len(paths) > 0 {
 				return fmt.Errorf("%q does not run the configuration the replaced bundle renders", m.Name)
 			}
 

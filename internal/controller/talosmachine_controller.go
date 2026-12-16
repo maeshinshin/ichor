@@ -361,15 +361,13 @@ func (r *TalosMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request
 
 	// Step 3: work out which field paths changed and what that implies. No path means the node
 	// already has the rendered configuration, in the same bytes or in another form (v1alpha1 mirrors).
-	paths, err := changedPaths(current, rendered, hash)
+	paths, err := pendingPaths(&cluster, &m, current, rendered, hash)
 	if err != nil {
 		log.Error(err, "diffing current and rendered configuration")
 
 		return r.retryLater(ctx, &m, reasonConfigDiffFailed,
 			"comparing current and rendered configuration failed")
 	}
-
-	paths = DropTrackedInstallImage(paths, &cluster, &m)
 
 	if len(paths) == 0 {
 		m.Status.AppliedConfigHash = hash
@@ -544,7 +542,7 @@ func (r *TalosMachineReconciler) readNode(
 		return current, res, stop, err
 	}
 
-	res, stop, err = r.reportHold(ctx, m, current, rendered, hash)
+	res, stop, err = r.reportHold(ctx, cluster, m, current, rendered, hash)
 
 	return current, res, stop, err
 }
@@ -1088,7 +1086,7 @@ func dropReleasedHold(m *ichorv1alpha1.TalosMachine) {
 // While it is set and the node differs from the render, stop=true: the drift is reported on Ready
 // and nothing is applied.
 func (r *TalosMachineReconciler) reportHold(
-	ctx context.Context, m *ichorv1alpha1.TalosMachine, current, rendered []byte, hash string,
+	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, current, rendered []byte, hash string,
 ) (ctrl.Result, bool, error) {
 	if !holdApplySet(m) {
 		return ctrl.Result{}, false, nil // Reconcile already dropped the condition
@@ -1099,7 +1097,7 @@ func (r *TalosMachineReconciler) reportHold(
 		Message: "annotation " + ichorv1alpha1.TalosMachineHoldApplyAnnotation + " is set; drift is reported and nothing is applied",
 	})
 
-	paths, err := changedPaths(current, rendered, hash)
+	paths, err := pendingPaths(cluster, m, current, rendered, hash)
 	if err != nil {
 		res, err := r.retryLater(ctx, m, reasonConfigDiffFailed, "comparing current and rendered configuration failed")
 

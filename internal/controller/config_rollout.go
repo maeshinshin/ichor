@@ -358,7 +358,7 @@ func (a *configRolloutAdvancer) begin(
 	ctx context.Context, talos TalosClient, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine,
 	current, rendered []byte,
 ) error {
-	paths, err := ChangedPaths(current, rendered)
+	paths, err := pendingPaths(cluster, m, current, rendered, "")
 	if err != nil {
 		return fmt.Errorf("comparing %q's configuration: %w", m.Name, err)
 	}
@@ -573,7 +573,7 @@ func (a *configRolloutAdvancer) afterReboot(
 		return false, a.stillWaiting(ctx, cluster, m, "the node has not rebooted")
 	}
 
-	if paths, err := changedPaths(current, rendered, hash); err != nil || len(paths) > 0 {
+	if paths, err := pendingPaths(cluster, m, current, rendered, hash); err != nil || len(paths) > 0 {
 		return false, a.fail(ctx, cluster, m, fmt.Errorf(
 			"node %q rebooted but is not running the rendered configuration: the staged configuration was not activated", m.Name))
 	}

@@ -424,8 +424,8 @@ var errNotRendered = errors.New("configuration differs from the rendered one")
 // runsRendered fails unless current is the configuration Ichor renders for m, in the same bytes or in another
 // form of the same settings (an adopted node keeps the form it was adopted in until something applies it: the
 // machine controller calls that converged and never rewrites it, so a byte compare would wait for ever).
-func runsRendered(m *ichorv1alpha1.TalosMachine, current, rendered []byte, hash string) error {
-	paths, err := changedPaths(current, rendered, hash)
+func runsRendered(cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, current, rendered []byte, hash string) error {
+	paths, err := pendingPaths(cluster, m, current, rendered, hash)
 	if err != nil {
 		return fmt.Errorf("comparing %q's configuration with the rendered one: %w", m.Name, err)
 	}
@@ -506,7 +506,7 @@ func (c *caRun) preflight(ctx context.Context) (ctrl.Result, error) {
 				return fmt.Errorf("reading %q's configuration: %w", m.Name, err)
 			}
 
-			return runsRendered(m, current, rendered, hash)
+			return runsRendered(c.cluster, m, current, rendered, hash)
 		})
 		if errors.Is(err, errNotRendered) {
 			return c.fail(ctx, "not starting the rotation: "+err.Error())
@@ -942,7 +942,7 @@ func (c *caRun) finalize(ctx context.Context) (ctrl.Result, error) {
 				return fmt.Errorf("ichor cannot reach %q with the replaced bundle: %w", m.Name, err)
 			}
 
-			if paths, err := changedPaths(current, rendered, hash); err != nil || len(paths) > 0 {
+			if paths, err := pendingPaths(c.cluster, m, current, rendered, hash); err != nil || len(paths) > 0 {
 				return fmt.Errorf("%q does not run the configuration the replaced bundle renders", m.Name)
 			}
 

@@ -395,7 +395,7 @@ func (a *kubernetesUpgradeAdvancer) begin(
 	a.warnRemovedAPIs(scrapeCtx, cluster, bundle, op, target)
 	cancelScrape()
 
-	paths, err := ChangedPaths(current, rendered)
+	paths, err := pendingPaths(cluster, m, current, rendered, "")
 	if err != nil {
 		return fmt.Errorf("comparing %q's configuration: %w", m.Name, err)
 	}

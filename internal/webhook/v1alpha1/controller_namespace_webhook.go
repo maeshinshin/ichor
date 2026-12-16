@@ -21,7 +21,10 @@ import (
 	"fmt"
 	"slices"
 
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+
 	ctrl "sigs.k8s.io/controller-runtime"
+
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
@@ -37,6 +40,9 @@ type ControllerNamespaceHandler struct {
 
 // SetupControllerNamespaceWebhookWithManager registers the check on the manager's webhook server.
 func SetupControllerNamespaceWebhookWithManager(mgr ctrl.Manager, namespace string, exempt []string) error {
+	// The automatic patcher dry-run creates its operation in the namespace of a cluster that an older release left
+	// outside; only this webhook exempts it (not the override webhook, which shares the list in main).
+	exempt = append(slices.Clone(exempt), serviceAccountUsername(namespace, ichorv1alpha1.AutoPatchServiceAccount))
 	mgr.GetWebhookServer().Register(controllerNamespaceWebhookPath,
 		&admission.Webhook{Handler: &ControllerNamespaceHandler{Namespace: namespace, ExemptUsers: exempt}})
 

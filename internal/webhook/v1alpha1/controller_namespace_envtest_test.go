@@ -17,10 +17,15 @@ limitations under the License.
 package v1alpha1
 
 import (
+	"fmt"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -44,5 +49,29 @@ var _ = Describe("the controller-namespace webhook, through the API server", fun
 		inside.Namespace = testNamespace
 		Expect(k8sClient.Create(ctx, inside)).To(Succeed())
 		DeferCleanup(func() { forceDelete(inside) })
+	})
+
+	It("admits the automatic patcher's dry-run create in another namespace and still refuses anyone else", func() {
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: elsewhere}))).To(Succeed())
+
+		newOp := func() *ichorv1alpha1.TalosOperation {
+			return &ichorv1alpha1.TalosOperation{
+				GenerateName: "auto-", Namespace: elsewhere,
+				Spec: ichorv1alpha1.TalosOperationSpec{ClusterRef: corev1.LocalObjectReference{Name: "c"}, Kind: ichorv1alpha1.TalosOperationKindTalos},
+			}
+		}
+
+		for i, u := range []string{"system:serviceaccount:" + testNamespace + ":" + ichorv1alpha1.AutoPatchServiceAccount, "someone-else"} {
+			bindRole(fmt.Sprintf("ns-test-%d", i), u, rbacv1.PolicyRule{
+				APIGroups: []string{ichorGroup}, Resources: []string{resOperations}, Verbs: []string{verbCreate},
+			})
+		}
+
+		autoPatch := "system:serviceaccount:" + testNamespace + ":" + ichorv1alpha1.AutoPatchServiceAccount
+		Expect(asUser(autoPatch).Create(ctx, newOp(), client.DryRunAll)).To(Succeed())
+
+		err := asUser("someone-else").Create(ctx, newOp(), client.DryRunAll)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("vnamespace-v1alpha1.kb.io"))
 	})
 })

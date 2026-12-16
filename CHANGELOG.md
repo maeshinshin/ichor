@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.10 (2026-12-16)
+
+A patch release that builds with Go 1.27.5. No CRD field is added or removed.
+
+### Security
+
+- Built with Go 1.27.5, which fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+
 ## v0.3.9 (2026-12-06)
 
 A patch release of fixes to v0.3.8. No CRD field is added or removed.
@@ -34,8 +42,6 @@ A patch release of fixes to v0.3.8. No CRD field is added or removed.
 - Approve and init store the install image empty when it follows the cluster; any other image is a pin.
 
 ### Fixes
-
-- Built with Go 1.27.5, which fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
 
 - **An operator could reach root on every node through a `TalosConfigPatch`.** The
   built-in `ichor-operator` role could write static pods (a privileged pod with a host

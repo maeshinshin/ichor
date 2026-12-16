@@ -16,7 +16,10 @@ limitations under the License.
 
 package controller
 
-import "github.com/maeshinshin/ichor/pkg/render"
+import (
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+	"github.com/maeshinshin/ichor/pkg/render"
+)
 
 const registryMirrorKind = "RegistryMirrorConfig"
 
@@ -30,6 +33,20 @@ func changedPaths(current, rendered []byte, hash string) ([]string, error) {
 	}
 
 	return ChangedPaths(current, rendered)
+}
+
+// pendingPaths is changedPaths without the install image of a machine whose image follows its cluster
+// (DropTrackedInstallImage). Every caller that turns a rendered-versus-running difference into a refusal
+// or a decision goes through it; TestChangedPathsCallersDropTrackedInstallImage holds them to it.
+func pendingPaths(
+	cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, current, rendered []byte, hash string,
+) ([]string, error) {
+	paths, err := changedPaths(current, rendered, hash)
+	if err != nil {
+		return nil, err
+	}
+
+	return DropTrackedInstallImage(paths, cluster, m), nil
 }
 
 // normalizeRegistryMirrors rewrites the v1alpha1 machine.registries.mirrors of the v1alpha1 Config

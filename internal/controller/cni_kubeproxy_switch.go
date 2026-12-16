@@ -264,7 +264,7 @@ func (a *cniKubeProxyAdvancer) apply(
 	ctx context.Context, talos TalosClient, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine,
 	current, rendered []byte,
 ) error {
-	paths, err := ChangedPaths(current, rendered)
+	paths, err := pendingPaths(cluster, m, current, rendered, "")
 	if err != nil {
 		return fmt.Errorf("comparing %q's configuration: %w", m.Name, err)
 	}

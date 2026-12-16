@@ -13,17 +13,17 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           # shortcut: prebuilt go.dev binary instead of the nixpkgs build, because nixpkgs-unstable still has go_1_27 at 1.27.3
-          # (GO-2026-6859 is fixed in 1.27.4, nixpkgs#586269); drop it and use pkgs.go_1_27 once nixpkgs carries 1.27.4.
+          # (1.27.5 fixes six standard-library advisories); drop it and use pkgs.go_1_27 once nixpkgs carries 1.27.5.
           goArch = { x86_64-linux = "amd64"; aarch64-linux = "arm64"; }.${system};
           goHash = {
-            x86_64-linux = "sha256-ciZzbCM5cZzaKPvzpU1xqmO87+N26YzvAANCaNqySEA=";
-            aarch64-linux = "sha256-M5JYKYiic6h6tQQ+4bLJwXosPABYC/kybEei4KqurJI=";
+            x86_64-linux = "sha256-F0so6u2rBO+YvxTuctJBItFPZvzeYYx2Aoth2fiP/5E=";
+            aarch64-linux = "sha256-Zkbw/KQfiAkK7z67/CuTqAszwynxb4oUAwKAnuoOu9s=";
           }.${system};
           go = pkgs.stdenvNoCC.mkDerivation {
             pname = "go";
-            version = "1.27.4";
+            version = "1.27.5";
             src = pkgs.fetchurl {
-              url = "https://go.dev/dl/go1.27.4.linux-${goArch}.tar.gz";
+              url = "https://go.dev/dl/go1.27.5.linux-${goArch}.tar.gz";
               hash = goHash;
             };
             dontBuild = true;

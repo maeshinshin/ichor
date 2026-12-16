@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.11 (2026-12-17)
+
+A patch release of fixes to v0.3.10. No CRD field is added or removed.
+
+### Fixes
+
+- A Kubernetes upgrade or config rollout no longer stops on the installer image after a Talos upgrade, so automatic patching continues.
+
 ## v0.3.10 (2026-12-16)
 
 A patch release that builds with Go 1.27.5. No CRD field is added or removed.

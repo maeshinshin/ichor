@@ -104,7 +104,8 @@ func overrideOf(opts apiOptions) *pb.Override {
 // shared -n flag alike (ADR 0175).
 func errNotControllerNamespace(command, got, want string) error {
 	return fmt.Errorf("%s: --namespace %q is not %q, the namespace Ichor's controller runs in: every Ichor object lives there, and the "+
-		"controller reads the secrets bundle Secret only there, so one created elsewhere would never be reconciled; nothing was written",
+		"controller reads the secrets bundle Secret only there: new objects elsewhere are refused, and existing ones keep reconciling, "+
+		"but the CLI only works in the controller's namespace; nothing was written",
 		command, got, want)
 }
 

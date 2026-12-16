@@ -30,6 +30,7 @@
 - Automatic patching keeps covering clusters outside the controller's namespace. The
   namespace webhook now exempts the `ichor-auto-patch` account; its dry run was denied, so
   those clusters were never patched and an `AutoPatchForbidden` event repeated every minute.
+- A Kubernetes upgrade or config rollout no longer stops on the installer image after a Talos upgrade, so automatic patching continues.
 
 ### Security
 

@@ -3219,7 +3219,7 @@ Components:
     Copyright (c) 2015-present Jason Miller
 - tailwind-merge@3.7.0
     Copyright (c) 2021 Dany Castillo
-- shadcn@4.22.1
+- shadcn@4.24.1
     Copyright (c) 2023 shadcn
 - tailwindcss@4.3.3
     Copyright (c) Tailwind Labs, Inc.
@@ -3692,7 +3692,7 @@ Packages bundled into the UI:
 
 Packages whose CSS the UI stylesheet inlines:
 
-- shadcn@4.22.1 (https://github.com/shadcn-ui/ui)
+- shadcn@4.24.1 (https://github.com/shadcn-ui/ui)
     Licence: MIT (variant 1 of 8) (text in section 3)
     Copyright (c) 2023 shadcn
 - tailwindcss@4.3.3 (https://github.com/tailwindlabs/tailwindcss)

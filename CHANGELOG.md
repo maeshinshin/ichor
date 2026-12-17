@@ -37,6 +37,10 @@ While the upgrade replaces the controller, creating an Ichor object fails for ab
   namespace webhook now exempts the `ichor-auto-patch` account; its dry run was denied, so
   those clusters were never patched and an `AutoPatchForbidden` event repeated every minute.
 
+### Security
+
+- The docs site and the UI move to vite 8.4.4 (GHSA-p4f5-76q4-ffq7, a remote-code-execution flaw in vite's development server) and minimatch 11.0.13 (GHSA-3924-r96c-gp9w). Both are build-time tools: neither is in the `ichor-ui` bundle or any other shipped artifact.
+
 ## v0.3.11 (2026-12-17)
 
 A patch release of fixes to v0.3.10. No CRD field is added or removed.

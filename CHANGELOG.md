@@ -6,6 +6,8 @@ A minor release. Every Ichor object now lives in the controller's namespace (ADR
 
 To upgrade, follow the upgrade guide page docs/guides/upgrade-ichor.md, section "Objects outside the controller's namespace".
 
+While the upgrade replaces the controller, creating an Ichor object fails for about ten seconds with `the server could not find the requested resource`; retry it.
+
 ### Breaking changes
 
 - **The webhook refuses to create the nine Ichor kinds outside the controller's

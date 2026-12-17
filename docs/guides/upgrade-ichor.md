@@ -62,6 +62,8 @@ From v0.4.0 a new Ichor object can exist only in the controller's namespace (ADR
 - cannot be moved by deleting a `TalosMachine` and recreating it: the delete runs its removal finalizer, which acts on the real node;
 - is lost by a delete-then-recreate (`kubectl replace --force`, or a GitOps prune and recreate), because the recreate is refused.
 
+While the upgrade replaces the controller, creating an Ichor object fails for about ten seconds with `the server could not find the requested resource`; retry it.
+
 ## Reaching the nodes
 
 The controller applies a change that needs no reboot by itself. `ichor rollout config` rolls out only what waits for you: nodes at `RebootRequired`, and control planes at `APIServerRestartRequired` (the restart that sign-in needs). A migration alone changes nothing on a node, because a setting that only moved renders the same.

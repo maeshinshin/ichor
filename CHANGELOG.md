@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.0 (2026-12-17)
+## v0.4.0 (2026-12-18)
 
 A minor release. Every Ichor object now lives in the controller's namespace (ADR 0175); read Breaking changes before upgrading from v0.3.x.
 

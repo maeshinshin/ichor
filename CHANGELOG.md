@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 (2026-12-17)
+
+A minor release. Every Ichor object now lives in the controller's namespace (ADR 0175); read Breaking changes before upgrading from v0.3.x.
+
+To upgrade, follow the upgrade guide page docs/guides/upgrade-ichor.md, section "Objects outside the controller's namespace".
 
 ### Breaking changes
 
@@ -30,11 +34,6 @@
 - Automatic patching keeps covering clusters outside the controller's namespace. The
   namespace webhook now exempts the `ichor-auto-patch` account; its dry run was denied, so
   those clusters were never patched and an `AutoPatchForbidden` event repeated every minute.
-- A Kubernetes upgrade or config rollout no longer stops on the installer image after a Talos upgrade, so automatic patching continues.
-
-### Security
-
-- Built with Go 1.27.5, which fixes GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
 
 ## v0.3.11 (2026-12-17)
 

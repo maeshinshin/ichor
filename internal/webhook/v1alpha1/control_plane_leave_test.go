@@ -46,6 +46,7 @@ func cpLeaveValidator(t *testing.T, n int) (*TalosMachineCustomValidator, []*ich
 		cp := newTestControlPlane("a", fmt.Sprintf("%02d", i))
 		cp.Name = fmt.Sprintf("cp%d", i)
 		cp.Spec.Endpoint = fmt.Sprintf("10.0.1.%d:50000", i)
+		cp.Status.AppliedConfigHash = "converged"
 		cps = append(cps, cp)
 		objs = append(objs, cp)
 	}

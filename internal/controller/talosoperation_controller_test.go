@@ -61,6 +61,11 @@ func newOpTestMachine(clusterName, role, name string) *ichorv1alpha1.TalosMachin
 	}
 	Expect(k8sClient.Create(ctx, m)).To(Succeed())
 
+	if role == roleControlPlane { // a running control plane has converged: it is an etcd member
+		m.Status.AppliedConfigHash = "converged"
+		Expect(k8sClient.Status().Update(ctx, m)).To(Succeed())
+	}
+
 	return m
 }
 

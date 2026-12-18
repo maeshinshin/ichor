@@ -48,7 +48,7 @@ func evacuatingRemoval(hostname string, evacuator StorageEvacuator) (
 
 	cps := make([]*ichorv1alpha1.TalosMachine, 4)
 	for i, suffix := range []string{"41", "42", "43", "44"} {
-		cps[i] = newTestControlPlane(cluster.Name, suffix)
+		cps[i] = newMemberControlPlane(cluster.Name, suffix)
 		reconcileOK(r, cps[i])
 	}
 

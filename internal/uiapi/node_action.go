@@ -166,14 +166,14 @@ func (s *Server) planNode(ctx context.Context, req *pb.NodeActionRequest) (*opPl
 		},
 	}
 
-	cps, err := s.approvedControlPlanes(ctx, cluster, m)
+	cps, members, err := s.approvedControlPlanes(ctx, cluster, m)
 	if err != nil {
 		return nil, err
 	}
 
 	describeNode(p.resp, m, action, np.spec, cps)
 
-	p.resp.Blocked, err = s.nodeBlocked(ctx, np, cluster, cps)
+	p.resp.Blocked, err = s.nodeBlocked(ctx, np, cluster, cps, members)
 	if err != nil {
 		return nil, err
 	}
@@ -188,24 +188,27 @@ func (s *Server) planNode(ctx context.Context, req *pb.NodeActionRequest) (*opPl
 }
 
 // approvedControlPlanes counts the approved control planes of the cluster that are not being
-// deleted, including m itself when it is one.
-func (s *Server) approvedControlPlanes(ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine) (int, error) {
+// deleted, including m itself when it is one, and how many of them can be etcd members
+// (deleteguard.NeverConverged ones cannot).
+func (s *Server) approvedControlPlanes(ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine) (n, members int, err error) {
 	var list ichorv1alpha1.TalosMachineList
 	if err := s.List(ctx, &list, client.InNamespace(cluster.Namespace)); err != nil {
-		return 0, mapListError("nodes", err)
+		return 0, 0, mapListError("nodes", err)
 	}
-
-	n := 0
 
 	for i := range list.Items {
 		c := &list.Items[i]
 		if c.Spec.ClusterRef.Name == cluster.Name && c.Spec.IsApproved() && c.Spec.Role == opRoleControlPlane &&
 			(c.DeletionTimestamp.IsZero() || c.Name == m.Name) {
 			n++
+
+			if !deleteguard.NeverConverged(c) {
+				members++
+			}
 		}
 	}
 
-	return n, nil
+	return n, members, nil
 }
 
 // describeNode fills the plain-English plan of an action.
@@ -341,9 +344,12 @@ func removalSteps(isCP bool, wipe string) []string {
 // says what it can know from the API.
 //
 //nolint:gocyclo // one list of independent refusals
-func (s *Server) nodeBlocked(ctx context.Context, np *nodePlan, cluster *ichorv1alpha1.TalosCluster, cps int) (string, error) {
+func (s *Server) nodeBlocked(ctx context.Context, np *nodePlan, cluster *ichorv1alpha1.TalosCluster, cps, members int) (string, error) {
 	m, action := np.machine, np.action
 	isCP := m.Spec.Role == opRoleControlPlane
+	// A control plane that never converged is not an etcd member: stopping or removing it takes nothing from
+	// quorum, and it is not one of the members the others would leave behind.
+	isMember := isCP && !deleteguard.NeverConverged(m)
 
 	switch {
 	case !m.Spec.IsApproved():
@@ -356,10 +362,10 @@ func (s *Server) nodeBlocked(ctx context.Context, np *nodePlan, cluster *ichorv1
 		return fmt.Sprintf("service %q cannot be restarted here: only %s are allowed", np.spec.Service, strings.Join(nodeServices, ", ")), nil
 	case (action == ichorv1alpha1.NodeActionEtcdDefrag || action == ichorv1alpha1.NodeActionEtcdForfeitLeadership) && !isCP:
 		return fmt.Sprintf("%q is a worker: only control planes run etcd", m.Name), nil
-	case (action == ichorv1alpha1.NodeActionReboot || action == ichorv1alpha1.NodeActionShutdown) && isCP && cps == 2:
+	case (action == ichorv1alpha1.NodeActionReboot || action == ichorv1alpha1.NodeActionShutdown) && isMember && members == 2:
 		return "this cluster has two control planes: stopping one leaves a single etcd member, below quorum", nil
-	case (action == ichorv1alpha1.NodeActionReset || action == nodeActionRemove) && isCP:
-		if err := deleteguard.CheckControlPlaneQuorum(cps); err != nil {
+	case (action == ichorv1alpha1.NodeActionReset || action == nodeActionRemove) && isMember:
+		if err := deleteguard.CheckControlPlaneQuorum(members); err != nil {
 			return strings.TrimPrefix(err.Error(), "delete refused: "), nil
 		}
 

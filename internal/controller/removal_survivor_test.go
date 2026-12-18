@@ -21,7 +21,7 @@ var _ = Describe("removing an etcd member when the first sibling is unreachable"
 
 		cps := make([]*ichorv1alpha1.TalosMachine, n)
 		for i := range cps {
-			cps[i] = newTestControlPlane(cluster.Name, string(rune('1'+i)))
+			cps[i] = newMemberControlPlane(cluster.Name, string(rune('1'+i)))
 		}
 
 		slices.SortFunc(cps, func(a, b *ichorv1alpha1.TalosMachine) int { return strings.Compare(a.Name, b.Name) })

@@ -148,6 +148,24 @@ func TestNodePlanRefusals(t *testing.T) {
 	}
 }
 
+// Two approved control planes but one etcd member: the one that never joined can be stopped and removed, the
+// member cannot.
+func TestNodePlanCountsEtcdMembersNotApprovedControlPlanes(t *testing.T) {
+	unjoined := opMachine("cp2", "controlplane", nil, nil)
+	unjoined.Status.AppliedConfigHash = ""
+	s, _ := opServer(t, append(opObjects(), unjoined)...)
+
+	for _, a := range []pb.NodeAction{pb.NodeAction_NODE_ACTION_REBOOT, pb.NodeAction_NODE_ACTION_SHUTDOWN, pb.NodeAction_NODE_ACTION_REMOVE} {
+		if b := planNodeOK(t, s, nodePlanReq("cp2", a)).GetBlocked(); b != "" {
+			t.Errorf("%v of the control plane that never joined etcd is blocked: %q", a, b)
+		}
+	}
+
+	if b := planNodeOK(t, s, nodePlanReq(nodeTestCP, pb.NodeAction_NODE_ACTION_REMOVE)).GetBlocked(); !strings.Contains(b, "last control plane") {
+		t.Errorf("removing the only etcd member: blocked = %q", b)
+	}
+}
+
 func TestNodeCreateWritesOneNodeOperation(t *testing.T) {
 	s, k8s := opServer(t, opObjects()...)
 

@@ -212,7 +212,7 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 
 	It("keeps refusing a node whose identity is not the approved one", func() {
 		setup(roleWorker)
-		maint.identity.Serial = "someone-elses"
+		maint.identity.Serial = provOtherSerial
 
 		got := reconcileOnce()
 		Expect(maint.applyCalls).To(BeEmpty())
@@ -228,6 +228,65 @@ var _ = Describe("TalosMachineReconciler re-provisioning a node that fell back t
 
 	It("sends nothing to a node that presents another certificate than the one the operator accepted", func() {
 		setup(roleWorker)
+
+		got := fetchMachine(machine)
+		got.Annotations = map[string]string{ichorv1alpha1.TalosMachineTrustMaintenanceFingerprintAnnotation: oldFingerprint}
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+
+		maint.err = errors.New("rpc error: code = Unavailable desc = " + maintenancePinMismatch + ": the node presented X, pinned Y")
+		got = reconcileOnce()
+		Expect(maint.applyCalls).To(BeEmpty())
+		Expect(readyCondition(got).Reason).To(Equal(reasonMaintenanceChanged))
+	})
+
+	// storedNeverConverged turns setup's machine into one that was sent its configuration and never joined.
+	storedNeverConverged := func() {
+		got := fetchMachine(machine)
+		got.Status.AppliedConfigHash, got.Status.ObservedInputsHash = "", ""
+		apimeta.RemoveStatusCondition(&got.Status.Conditions, conditionProvisioned)
+		Expect(k8sClient.Status().Update(ctx, got)).To(Succeed())
+	}
+
+	It("sends the configuration again to a stored, never-converged node that was wiped back to maintenance mode", func() {
+		setup(roleWorker)
+		storedNeverConverged()
+
+		// The node answers in maintenance mode with the approved identity but not the certificate pinned before.
+		got := reconcileOnce()
+		Expect(maint.applyCalls).To(HaveLen(1))
+		Expect(readyCondition(got).Reason).To(Equal(reasonConfigStored))
+		Expect(readyCondition(got).Message).To(ContainSubstring("re-installed"))
+		Expect(got.Status.MaintenanceFingerprint).To(Equal(newFingerprint))
+		Expect(recorder.Events).To(Receive(ContainSubstring("NodeReinstalled")))
+
+		// Once per wipe: the same certificate again is a node that is waiting to install.
+		got = reconcileOnce()
+		Expect(maint.applyCalls).To(HaveLen(1))
+		Expect(readyCondition(got).Reason).To(Equal(reasonAwaitingInstall))
+	})
+
+	It("does not send to a stored, never-converged node that is another machine, or when hold-apply is set", func() {
+		setup(roleWorker)
+		storedNeverConverged()
+
+		maint.identity.Serial = provOtherSerial
+		got := reconcileOnce()
+		Expect(maint.applyCalls).To(BeEmpty())
+		Expect(readyCondition(got).Reason).To(Equal(reasonIdentityMismatch))
+		Expect(got.Status.MaintenanceFingerprint).To(Equal(oldFingerprint), "the pin stays until the configuration is on the node")
+
+		maint.identity.Serial = provSerial
+		got = fetchMachine(machine)
+		got.Annotations = map[string]string{ichorv1alpha1.TalosMachineHoldApplyAnnotation: resetOnDeleteValue}
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		got = reconcileOnce()
+		Expect(maint.applyCalls).To(BeEmpty())
+		Expect(readyCondition(got).Reason).To(Equal(reasonReprovisionBlocked))
+	})
+
+	It("names the changed certificate, not a reboot, for a stored, never-converged node that presents another than the accepted one", func() {
+		setup(roleWorker)
+		storedNeverConverged()
 
 		got := fetchMachine(machine)
 		got.Annotations = map[string]string{ichorv1alpha1.TalosMachineTrustMaintenanceFingerprintAnnotation: oldFingerprint}

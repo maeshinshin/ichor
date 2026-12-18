@@ -27,9 +27,9 @@ var _ = Describe("removing a dead control plane below the declared count", func(
 		secret := newTestSecret(bundle)
 		cluster := newTestClusterWithCount(3, secret.Name)
 		f := &fixture{
-			cp1: newTestControlPlane(cluster.Name, suffix+"1"),
-			cp2: newTestControlPlane(cluster.Name, suffix+"2"),
-			cp3: newTestControlPlane(cluster.Name, suffix+"3"),
+			cp1: newMemberControlPlane(cluster.Name, suffix+"1"),
+			cp2: newMemberControlPlane(cluster.Name, suffix+"2"),
+			cp3: newMemberControlPlane(cluster.Name, suffix+"3"),
 		}
 		setHostname(f.cp1, "node-"+suffix+"1")
 

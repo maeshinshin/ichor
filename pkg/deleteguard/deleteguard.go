@@ -175,6 +175,39 @@ func CountApprovedControlPlanes(ctx context.Context, reader client.Reader, names
 	return countApproved(ctx, reader, namespace, clusterName, "controlplane")
 }
 
+// NeverConverged reports a machine whose configuration was never applied and verified
+// (status.appliedConfigHash empty). A control plane only gets there once it is back in etcd, so one that never
+// converged is not an etcd member: its removal takes nothing from quorum. This is the reading for callers that
+// cannot ask etcd (the webhook, the UI backend); the controller confirms it against the live member list where
+// it can.
+func NeverConverged(m *ichorv1alpha1.TalosMachine) bool {
+	return m.Status.AppliedConfigHash == ""
+}
+
+// CountControlPlaneMembers counts the approved control planes that can be etcd members: CountApprovedControlPlanes
+// without the ones that never converged (NeverConverged). keep names a machine being deleted that still counts
+// (MachineFilter.KeepDeleting). The same direct-reader rule applies.
+func CountControlPlaneMembers(
+	ctx context.Context, reader client.Reader, namespace, clusterName, keep string,
+) (int, error) {
+	f := MachineFilter{Role: "controlplane", KeepDeleting: keep}
+
+	cps, err := ApprovedMachines(ctx, reader, namespace, clusterName, f)
+	if err != nil {
+		return 0, err
+	}
+
+	members := 0
+
+	for i := range cps {
+		if !NeverConverged(&cps[i]) {
+			members++
+		}
+	}
+
+	return members, nil
+}
+
 // CountApprovedWorkers is CountApprovedControlPlanes for role "worker", for
 // CheckLastWorker. The same direct-read rule applies: a stale high count is
 // the dangerous direction (it lets the last worker's removal look safe).

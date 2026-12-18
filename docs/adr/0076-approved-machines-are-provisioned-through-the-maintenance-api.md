@@ -119,3 +119,15 @@ Decided: an empty `spec.install.image` means the cluster's installer at its curr
 - **What follows the cluster.** `secureboot.TracksCluster`: an empty image, or one in the cluster's Image Factory host and installer path (stock or SecureBoot) with the cluster's current schematic or the stock one, at any version tag. Anything else (another host, another schematic, a digest) is a pin and is rendered as stored. `render` emits `ClusterInstallerImage` for a following image, so provisioning, re-provisioning and the rendered configuration agree; `render.Version` is 5.
 - **Writers.** `ApproveMachine`, `SetMachineInstall`, `ichor init` and adopt store an empty image whenever the value would follow the cluster.
 - **Running nodes.** The install image is read only when Talos installs. A node approved at an older version renders a new image after a cluster upgrade, and that one difference is ignored (`DropTrackedInstallImage`): the machine stays Converged, not `InstallTimeOnlyChange` or drifted. A pinned image still needs a reset and reinstall to change.
+
+## Amendment 2026-12-19: a stored machine whose node was wiped before it converged is sent its configuration again
+
+A machine with `status.configStoredAt` set and an empty `status.appliedConfigHash` whose node was wiped back to maintenance mode sat at `NodeRebooting` for good. The wipe gives the node a new maintenance certificate, so the pinned `status.maintenanceFingerprint` no longer matched and the pinned probe failed; with the pin-mismatch report skipped for a stored machine, the failure read as "neither API answers". The 2026-11-05 amendment sent a converged machine's configuration again but named this case a documented limitation.
+
+Decided: the same verified re-provision runs for a stored, never-converged machine.
+
+- **Probe.** A stored machine is probed unpinned, as a converged one is. A node that is installing keeps its maintenance certificate, so a certificate other than the pinned one means the disk was wiped or another machine answers.
+- **Checks.** Then the identity check (UUID always, serial and MACs where recorded), `hold-apply` (`ReprovisionBlocked`), the install-disk, SecureBoot and cluster-lock gates and, for a control plane, the stale etcd member removal all apply as for a converged machine. A different identity gives `IdentityMismatch`, nothing sent. The same certificate again is still `AwaitingInstall`: once per wipe.
+- **Pin.** The new certificate replaces the pin only once the configuration is stored on the node.
+- **Report.** The `trust-maintenance-fingerprint` annotation still pins the probe; a mismatch against it reports `MaintenanceIdentityChanged` for a stored machine too, not `NodeRebooting`.
+- **Exposure.** The residual of the 2026-11-05 amendment applies unchanged: a node that answers at the address with the machine's UUID, serial and MACs after it was sent its configuration gets it again.

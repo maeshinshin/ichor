@@ -92,6 +92,12 @@ func (r *TalosMachineReconciler) provision(
 	// happens once per wipe; the node is then followed like a first provisioning.
 	converged := m.Status.AppliedConfigHash != ""
 
+	// stored: the configuration was sent but the node never converged (it is installing, or it was wiped before it
+	// joined). The pin is not held against it for the reason it is not held against a converged one: a node that is
+	// installing keeps its maintenance certificate, so a different one means the disk was wiped (or another
+	// machine answers), and the identity check below tells which.
+	stored := m.Status.ConfigStoredAt != nil && !converged
+
 	// Defence in depth behind the admission webhook: the rendered configuration carries
 	// the cluster's CA keys, so it is never sent to the controller's own network position.
 	if err := endpointguard.ForbiddenResolved(ctx, m.DialEndpoint(), cluster); err != nil {
@@ -105,7 +111,7 @@ func (r *TalosMachineReconciler) provision(
 	// held against it: the first handshake is trusted again (as at the first provisioning), unless
 	// the operator accepted a fingerprint.
 	want := ""
-	if !converged {
+	if !converged && !stored {
 		want = m.Status.MaintenanceFingerprint
 	}
 
@@ -127,7 +133,7 @@ func (r *TalosMachineReconciler) provision(
 
 	hw, mc, err := r.probeMaintenance(WithMaintenancePin(ctx, pin), m.DialEndpoint(), probeTimeout)
 	if err != nil {
-		if IsMaintenancePinMismatch(err) && (m.Status.ConfigStoredAt == nil || converged) {
+		if IsMaintenancePinMismatch(err) {
 			return r.retryLater(ctx, m, reasonMaintenanceChanged,
 				fmt.Sprintf("the node at %s presents a different maintenance certificate (%s) than the one pinned (%s), so the "+
 					"configuration, which carries the cluster's CA keys, was not sent; if you have checked that this is the "+
@@ -165,7 +171,10 @@ func (r *TalosMachineReconciler) provision(
 		fingerprint = pf.PeerFingerprint()
 	}
 
-	if want == "" && fingerprint != "" {
+	// A stored machine keeps the certificate it was pinned to until it is sent its configuration again.
+	wiped := stored && m.Status.MaintenanceFingerprint != "" && fingerprint != "" && fingerprint != m.Status.MaintenanceFingerprint
+
+	if want == "" && fingerprint != "" && (!stored || m.Status.MaintenanceFingerprint == "") {
 		m.Status.MaintenanceFingerprint = fingerprint
 	}
 
@@ -173,7 +182,12 @@ func (r *TalosMachineReconciler) provision(
 	// node begins to install; it is never a reason to apply again.
 	m.Status.Stage = stageMaintenance
 
-	if m.Status.ConfigStoredAt != nil && !converged {
+	wipedPin := ""
+	if wiped {
+		wipedPin = fingerprint
+	}
+
+	if stored && !wiped {
 		return r.following(ctx, m, reasonAwaitingInstall,
 			"the configuration was stored but the node is still in maintenance mode; waiting for it to start installing")
 	}
@@ -184,21 +198,22 @@ func (r *TalosMachineReconciler) provision(
 				"recorded identity; nothing was applied", m.Spec.Endpoint, hw.UUID, hw.Serial, hw.MACAddresses))
 	}
 
-	if converged && holdApplySet(m) {
+	if (converged || stored) && holdApplySet(m) {
 		return r.retryLater(ctx, m, reasonReprovisionBlocked, fmt.Sprintf("the node at %s is in maintenance mode with this node's "+
 			"recorded identity, but the annotation %s is set, so nothing was sent; remove it to have the node reinstalled",
 			m.DialEndpoint(), ichorv1alpha1.TalosMachineHoldApplyAnnotation))
 	}
 
-	return r.storeConfiguration(ctx, cluster, m, mc, rendered, hash, converged)
+	return r.storeConfiguration(ctx, cluster, m, mc, rendered, hash, converged || stored, wipedPin)
 }
 
 // storeConfiguration sends the rendered configuration to the node in maintenance mode that passed
 // the identity check and records that it was stored. redo is true for a node that had been
-// configured before (reprovision.go): a control plane's stale etcd member is then removed first.
+// configured before (reprovision.go): a control plane's stale etcd member is then removed first. newPin, when
+// set, is the certificate of a node that was wiped after a first send, pinned from now on.
 func (r *TalosMachineReconciler) storeConfiguration(
 	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, mc MaintenanceClient,
-	rendered []byte, hash string, redo bool,
+	rendered []byte, hash string, redo bool, newPin string,
 ) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
@@ -256,6 +271,11 @@ func (r *TalosMachineReconciler) storeConfiguration(
 	now := metav1.Now()
 	m.Status.ConfigStoredAt = &now
 	m.Status.Stage = stageInstalling
+
+	// A wiped node's new certificate becomes the pin only once the configuration is on it.
+	if newPin != "" {
+		m.Status.MaintenanceFingerprint = newPin
+	}
 
 	if redo {
 		return r.reprovisioned(ctx, m, hash)

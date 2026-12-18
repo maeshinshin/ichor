@@ -60,6 +60,7 @@ func opMachine(name, role string, labels, annotations map[string]string) *ichorv
 			ClusterRef: corev1.LocalObjectReference{Name: opCluster}, Role: role,
 			ApprovalState: ichorv1alpha1.MachineApprovalStateApproved,
 		},
+		Status: ichorv1alpha1.TalosMachineStatus{AppliedConfigHash: "converged"},
 	}
 }
 

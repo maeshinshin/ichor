@@ -51,6 +51,16 @@ func newTestControlPlane(clusterName, suffix string) *ichorv1alpha1.TalosMachine
 	return m
 }
 
+// newMemberControlPlane is newTestControlPlane for a control plane that was running: it converged, so it is an
+// etcd member as far as the removal's counts go.
+func newMemberControlPlane(clusterName, suffix string) *ichorv1alpha1.TalosMachine {
+	m := newTestControlPlane(clusterName, suffix)
+	m.Status.AppliedConfigHash = "converged"
+	Expect(k8sClient.Status().Update(ctx, m)).To(Succeed())
+
+	return m
+}
+
 // newTestClusterWithCount is newTestCluster with an explicit
 // controlPlane.count, for the count-guard tests below. secretName is
 // almost always "does-not-exist": every refusal case in this file is
@@ -93,7 +103,7 @@ func removalReadyReconciler() (*TalosMachineReconciler, string) {
 var _ = Describe("TalosMachineReconciler removal", func() {
 	It("gives an approved control plane the removal finalizer on its first reconcile, and nothing else", func() {
 		cluster := newTestClusterWithCount(1, "does-not-exist")
-		cp := newTestControlPlane(cluster.Name, "1")
+		cp := newMemberControlPlane(cluster.Name, "1")
 
 		r := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 		reconcileOK(r, cp)
@@ -106,7 +116,7 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 	It("never gives a worker or an unapproved machine the removal finalizer", func() {
 		cluster := newTestCluster("does-not-exist", "v1.14")
 		worker := newTestMachine(cluster.Name, true)
-		pending := newTestControlPlane(cluster.Name, "2")
+		pending := newMemberControlPlane(cluster.Name, "2")
 		pending.Spec.ApprovalState = ichorv1alpha1.MachineApprovalStatePending
 		Expect(k8sClient.Update(ctx, pending)).To(Succeed())
 
@@ -137,7 +147,7 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 	Describe("the four failure modes architecture.md calls out", func() {
 		It("refuses on its own refusal, never by asking Talos (there is no Talos call here at all)", func() {
 			cluster := newTestClusterWithCount(1, "does-not-exist")
-			cp := newTestControlPlane(cluster.Name, "3")
+			cp := newMemberControlPlane(cluster.Name, "3")
 
 			r := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 			reconcileOK(r, cp)
@@ -155,8 +165,8 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 
 		It("is resumable from status: a fresh reconciler picking up mid-operation does not fail or double-act", func() {
 			cluster := newTestClusterWithCount(1, "does-not-exist")
-			cp1 := newTestControlPlane(cluster.Name, "4")
-			cp2 := newTestControlPlane(cluster.Name, "5")
+			cp1 := newMemberControlPlane(cluster.Name, "4")
+			cp2 := newMemberControlPlane(cluster.Name, "5")
 
 			r1 := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 			reconcileOK(r1, cp1)
@@ -190,9 +200,9 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 	It("refuses a removal that would break quorum, and allows one that doesn't", func() {
 		r, secretName := removalReadyReconciler()
 		cluster := newTestClusterWithCount(1, secretName)
-		cp1 := newTestControlPlane(cluster.Name, "6")
-		cp2 := newTestControlPlane(cluster.Name, "7")
-		cp3 := newTestControlPlane(cluster.Name, "8")
+		cp1 := newMemberControlPlane(cluster.Name, "6")
+		cp2 := newMemberControlPlane(cluster.Name, "7")
+		cp3 := newMemberControlPlane(cluster.Name, "8")
 
 		reconcileOK(r, cp1, cp2, cp3)
 
@@ -210,8 +220,8 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 		// A separate pair: cp1 is gone now, so this needs fresh machines
 		// rather than reusing cp2/cp3 from the group cp1 came from.
 		cluster2 := newTestClusterWithCount(1, "does-not-exist")
-		cpA := newTestControlPlane(cluster2.Name, "6b")
-		cpB := newTestControlPlane(cluster2.Name, "7b")
+		cpA := newMemberControlPlane(cluster2.Name, "6b")
+		cpB := newMemberControlPlane(cluster2.Name, "7b")
 		reconcileOK(r, cpA, cpB)
 
 		// 2 -> 1: quorum of 2 is 2, refused.
@@ -224,9 +234,9 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 	It("refuses dropping below spec.controlPlane.count, and allows the add-then-remove replacement", func() {
 		r, secretName := removalReadyReconciler()
 		cluster := newTestClusterWithCount(3, secretName)
-		cp1 := newTestControlPlane(cluster.Name, "9")
-		cp2 := newTestControlPlane(cluster.Name, "10")
-		cp3 := newTestControlPlane(cluster.Name, "11")
+		cp1 := newMemberControlPlane(cluster.Name, "9")
+		cp2 := newMemberControlPlane(cluster.Name, "10")
+		cp3 := newMemberControlPlane(cluster.Name, "11")
 
 		reconcileOK(r, cp1, cp2, cp3)
 
@@ -239,7 +249,7 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 
 		// Approve a 4th control plane first (3 -> 4), then removing one of
 		// the original three (4 -> 3) meets the declared count.
-		cp4 := newTestControlPlane(cluster.Name, "12")
+		cp4 := newMemberControlPlane(cluster.Name, "12")
 		reconcileOK(r, cp4)
 
 		Expect(k8sClient.Delete(ctx, cp1)).To(Succeed())
@@ -252,10 +262,10 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 	It("does not count another control plane that is already being deleted toward the declared count", func() {
 		r, secretName := removalReadyReconciler()
 		cluster := newTestClusterWithCount(3, secretName)
-		cp1 := newTestControlPlane(cluster.Name, "13")
-		cp2 := newTestControlPlane(cluster.Name, "14")
-		cp3 := newTestControlPlane(cluster.Name, "15")
-		cp4 := newTestControlPlane(cluster.Name, "16")
+		cp1 := newMemberControlPlane(cluster.Name, "13")
+		cp2 := newMemberControlPlane(cluster.Name, "14")
+		cp3 := newMemberControlPlane(cluster.Name, "15")
+		cp4 := newMemberControlPlane(cluster.Name, "16")
 
 		reconcileOK(r, cp1, cp2, cp3, cp4)
 
@@ -273,7 +283,7 @@ var _ = Describe("TalosMachineReconciler removal", func() {
 
 	It("defers removal while another identity holds the cluster lock, and does not touch the finalizer", func() {
 		cluster := newTestClusterWithCount(1, "does-not-exist")
-		cp := newTestControlPlane(cluster.Name, "13")
+		cp := newMemberControlPlane(cluster.Name, "13")
 
 		r := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 		reconcileOK(r, cp)
@@ -332,9 +342,9 @@ func fetchCluster(cluster *ichorv1alpha1.TalosCluster) *ichorv1alpha1.TalosClust
 var _ = Describe("TalosCluster transitioning status", func() {
 	It("reports a stable (odd) control-plane count as not transitioning", func() {
 		cluster := newTestClusterWithCount(3, "does-not-exist")
-		cp1 := newTestControlPlane(cluster.Name, "20")
-		cp2 := newTestControlPlane(cluster.Name, "21")
-		cp3 := newTestControlPlane(cluster.Name, "22")
+		cp1 := newMemberControlPlane(cluster.Name, "20")
+		cp2 := newMemberControlPlane(cluster.Name, "21")
+		cp3 := newMemberControlPlane(cluster.Name, "22")
 
 		r := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 		for _, cp := range []*ichorv1alpha1.TalosMachine{cp1, cp2, cp3} {
@@ -354,9 +364,9 @@ var _ = Describe("TalosCluster transitioning status", func() {
 
 	It("reports an even control-plane count as transitioning, once a replacement is approved", func() {
 		cluster := newTestClusterWithCount(3, "does-not-exist")
-		cp1 := newTestControlPlane(cluster.Name, "23")
-		cp2 := newTestControlPlane(cluster.Name, "24")
-		cp3 := newTestControlPlane(cluster.Name, "25")
+		cp1 := newMemberControlPlane(cluster.Name, "23")
+		cp2 := newMemberControlPlane(cluster.Name, "24")
+		cp3 := newMemberControlPlane(cluster.Name, "25")
 
 		r := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 		for _, cp := range []*ichorv1alpha1.TalosMachine{cp1, cp2, cp3} {
@@ -364,7 +374,7 @@ var _ = Describe("TalosCluster transitioning status", func() {
 			reconcileOK(r, cp)
 		}
 
-		cp4 := newTestControlPlane(cluster.Name, "26")
+		cp4 := newMemberControlPlane(cluster.Name, "26")
 		reconcileOK(r, cp4)
 		reconcileOK(r, cp4)
 
@@ -382,10 +392,10 @@ var _ = Describe("TalosCluster transitioning status", func() {
 
 		r := &TalosMachineReconciler{Client: k8sClient, APIReader: k8sClient, ControllerNamespace: tmNamespace}
 
-		cp1 := newTestControlPlane(cluster.Name, "27")
-		cp2 := newTestControlPlane(cluster.Name, "28")
-		cp3 := newTestControlPlane(cluster.Name, "29")
-		cp4 := newTestControlPlane(cluster.Name, "30")
+		cp1 := newMemberControlPlane(cluster.Name, "27")
+		cp2 := newMemberControlPlane(cluster.Name, "28")
+		cp3 := newMemberControlPlane(cluster.Name, "29")
+		cp4 := newMemberControlPlane(cluster.Name, "30")
 		reconcileOK(r, cp1, cp2, cp3, cp4)
 
 		worker := newTestMachine(cluster.Name, true)

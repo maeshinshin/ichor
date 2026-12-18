@@ -35,9 +35,10 @@ import (
 )
 
 const (
-	provSerial = "serial-1"
-	provMAC    = "aa:bb:cc:dd:ee:01"
-	provDisk   = "/dev/vda"
+	provSerial      = "serial-1"
+	provOtherSerial = "someone-elses"
+	provMAC         = "aa:bb:cc:dd:ee:01"
+	provDisk        = "/dev/vda"
 )
 
 var errUnauthenticated = errors.New("x509: certificate signed by unknown authority")
@@ -213,7 +214,7 @@ var _ = Describe("TalosMachineReconciler provisioning a node in maintenance mode
 		setup(roleWorker)
 		installDiskPatch(roleWorker)
 
-		maint.identity.Serial = "someone-elses"
+		maint.identity.Serial = provOtherSerial
 
 		got := reconcileOnce()
 		Expect(maint.applyCalls).To(BeEmpty())

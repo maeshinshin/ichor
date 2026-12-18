@@ -62,7 +62,7 @@ func newThreeControlPlanes() []*ichorv1alpha1.TalosMachine {
 	cluster := newTestClusterWithCount(1, newTestSecret(newTestBundle("v1.14")).Name)
 
 	return []*ichorv1alpha1.TalosMachine{
-		newTestControlPlane(cluster.Name, "1"), newTestControlPlane(cluster.Name, "2"), newTestControlPlane(cluster.Name, "3"),
+		newMemberControlPlane(cluster.Name, "1"), newMemberControlPlane(cluster.Name, "2"), newMemberControlPlane(cluster.Name, "3"),
 	}
 }
 

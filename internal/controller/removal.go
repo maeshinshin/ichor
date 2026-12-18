@@ -491,7 +491,18 @@ func (r *TalosMachineReconciler) removalCounts(
 		return false, false, err
 	}
 
+	members, err := deleteguard.CountControlPlaneMembers(ctx, r.APIReader, m.Namespace, m.Spec.ClusterRef.Name, m.Name)
+	if err != nil {
+		return false, false, err
+	}
+
+	// m is presumed a member here (checkRemovalCounts looks into etcd when it never converged).
+	if m.Spec.Role == roleControlPlane && deleteguard.NeverConverged(m) {
+		members++
+	}
+
 	siblings += extra
+	members += extra
 
 	if err := r.updateTransitioning(ctx, cluster, siblings); err != nil {
 		return false, false, err
@@ -501,7 +512,7 @@ func (r *TalosMachineReconciler) removalCounts(
 		return false, false, nil
 	}
 
-	return r.checkRemovalCounts(ctx, cluster, m, siblings)
+	return r.checkRemovalCounts(ctx, cluster, m, siblings, members)
 }
 
 // removalDeferred records why the removal cannot go on yet and asks to be tried again after nodeWaitInterval.
@@ -549,9 +560,17 @@ func (r *TalosMachineReconciler) resetAndFinish(
 // etcd member is dead, since replacing it is how the cluster gets back to the count. stop is
 // true when the removal is refused (the Removal condition says why); dead when it goes on below the count.
 func (r *TalosMachineReconciler) checkRemovalCounts(
-	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, siblings int,
+	ctx context.Context, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, siblings, members int,
 ) (dead, stop bool, err error) {
-	if err := deleteguard.CheckControlPlaneQuorum(siblings); err != nil {
+	// A control plane that never converged and that etcd does not list is not a member: its removal takes
+	// nothing from quorum. Both signals are needed; when etcd cannot be read the removal is checked as a member.
+	if deleteguard.NeverConverged(m) {
+		if _, member, err := r.liveEtcdMember(ctx, cluster, m, ""); err == nil && !member {
+			return false, false, nil
+		}
+	}
+
+	if err := deleteguard.CheckControlPlaneQuorum(members); err != nil {
 		return false, true, r.removalCondition(ctx, m, metav1.ConditionFalse, reasonRemovalRefused, err.Error())
 	}
 
@@ -1030,10 +1049,11 @@ func (r *TalosMachineReconciler) removalCondition(
 }
 
 // checkControlPlaneRemoval runs every refusal architecture.md's "Nodes" names for the etcd-member-removal
-// step against currentControlPlanes control planes (including the one being removed) and the declared
-// desiredCount: last-control-plane and quorum, then the declared count. Only called for a control plane.
-func checkControlPlaneRemoval(currentControlPlanes, desiredCount int) error {
-	if err := deleteguard.CheckControlPlaneQuorum(currentControlPlanes); err != nil {
+// step against members etcd members and currentControlPlanes control planes (both including the one being
+// removed) and the declared desiredCount: last-control-plane and quorum, then the declared count. Only called
+// for a control plane that is an etcd member.
+func checkControlPlaneRemoval(members, currentControlPlanes, desiredCount int) error {
+	if err := deleteguard.CheckControlPlaneQuorum(members); err != nil {
 		return err
 	}
 	return deleteguard.CheckControlPlaneCount(currentControlPlanes, desiredCount)

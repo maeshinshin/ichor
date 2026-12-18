@@ -40,9 +40,9 @@ var _ = Describe("a removal whose drain is blocked", func() {
 		bundle := newTestBundle("v1.14")
 		secret := newTestSecret(bundle)
 		cluster := newTestClusterWithCount(1, secret.Name)
-		cp1 := newTestControlPlane(cluster.Name, "d1")
-		cp2 := newTestControlPlane(cluster.Name, "d2")
-		cp3 := newTestControlPlane(cluster.Name, "d3")
+		cp1 := newMemberControlPlane(cluster.Name, "d1")
+		cp2 := newMemberControlPlane(cluster.Name, "d2")
+		cp3 := newMemberControlPlane(cluster.Name, "d3")
 
 		node := &corev1.Node{Name: drainRetryNode}
 		Expect(k8sClient.Create(ctx, node)).To(Succeed())
@@ -99,9 +99,9 @@ var _ = Describe("a removal whose pod a PodDisruptionBudget will not let go", fu
 		bundle := newTestBundle("v1.14")
 		secret := newTestSecret(bundle)
 		cluster := newTestClusterWithCount(1, secret.Name)
-		cp1 := newTestControlPlane(cluster.Name, "pdb1")
-		cp2 := newTestControlPlane(cluster.Name, "pdb2")
-		cp3 := newTestControlPlane(cluster.Name, "pdb3")
+		cp1 := newMemberControlPlane(cluster.Name, "pdb1")
+		cp2 := newMemberControlPlane(cluster.Name, "pdb2")
+		cp3 := newMemberControlPlane(cluster.Name, "pdb3")
 
 		const nodeName = "drain-pdb-node"
 

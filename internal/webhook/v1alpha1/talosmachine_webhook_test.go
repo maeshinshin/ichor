@@ -61,6 +61,12 @@ func newTestControlPlane(clusterName, uuidSuffix string) *ichorv1alpha1.TalosMac
 	}
 }
 
+// markJoined records that cp converged, which for a control plane means it is back in etcd.
+func markJoined(cp *ichorv1alpha1.TalosMachine) {
+	cp.Status.AppliedConfigHash = "converged"
+	Expect(k8sClient.Status().Update(ctx, cp)).To(Succeed())
+}
+
 // allowDelete sets the annotation that lets CheckDelete pass, so a test can
 // isolate whether the quorum/last-control-plane rule alone refuses deletion.
 func allowDelete(obj client.Object) {
@@ -130,6 +136,7 @@ var _ = Describe("TalosMachine Webhook control-plane quorum", func() {
 		clusterName := newQuorumCluster().Name
 		cp := newTestControlPlane(clusterName, "01")
 		Expect(k8sClient.Create(ctx, cp)).To(Succeed())
+		markJoined(cp)
 		allowDelete(cp)
 		Expect(k8sClient.Update(ctx, cp)).To(Succeed())
 
@@ -151,6 +158,7 @@ var _ = Describe("TalosMachine Webhook control-plane quorum", func() {
 		cp3 := newTestControlPlane(clusterName, "13")
 		for _, cp := range []*ichorv1alpha1.TalosMachine{cp1, cp2, cp3} {
 			Expect(k8sClient.Create(ctx, cp)).To(Succeed())
+			markJoined(cp)
 			allowDelete(cp)
 			Expect(k8sClient.Update(ctx, cp)).To(Succeed())
 		}
@@ -201,6 +209,26 @@ var _ = Describe("TalosMachine Webhook control-plane quorum", func() {
 		err := k8sClient.Delete(ctx, cp)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring(deleteguard.AllowDeleteAnnotation))
+	})
+
+	It("counts etcd members, not approved control planes: a control plane that never joined can go", func() {
+		clusterName := newQuorumCluster().Name
+		member := newTestControlPlane(clusterName, "41")
+		unjoined := newTestControlPlane(clusterName, "42")
+		for _, cp := range []*ichorv1alpha1.TalosMachine{member, unjoined} {
+			Expect(k8sClient.Create(ctx, cp)).To(Succeed())
+			allowDelete(cp)
+			Expect(k8sClient.Update(ctx, cp)).To(Succeed())
+		}
+		markJoined(member)
+
+		// Two approved control planes, one etcd member: the member is the last one, so it stays.
+		err := k8sClient.Delete(ctx, member)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("last control plane"))
+
+		// The one that never joined takes nothing from quorum.
+		Expect(k8sClient.Delete(ctx, unjoined)).To(Succeed())
 	})
 
 	It("does not count an unapproved control plane toward quorum", func() {

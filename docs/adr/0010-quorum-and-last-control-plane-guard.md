@@ -677,3 +677,9 @@ The guard counted a cluster's control planes without asking whether the TalosClu
 - **The rule.** The quorum and last-control-plane checks apply only while the machine's TalosCluster exists and is not being deleted. Once it is gone or deleting, its machines are released: the `allow-delete` annotation, through `checkDelete`, is still required, and nothing else is.
 - **The removal path.** `reconcileRemoval` drops the machine's finalizer without touching the node when the TalosCluster is NotFound, and now does the same when it carries a `deletionTimestamp`. An uninstall never drains, resets or removes an etcd member; the nodes keep running, unmanaged.
 - **The order.** Annotate and delete the TalosCluster first, then its TalosMachines.
+
+## Amendment 2026-12-19: the guard counts etcd members, not approved control planes
+
+Two approved control planes, one etcd member (the second never joined because its first boot failed): removing, stopping or rebooting the second was refused as "2 -> 1, below quorum", although it takes nothing from quorum.
+
+Decided: a control plane whose `status.appliedConfigHash` is empty has never converged, which for a control plane means it is not back in etcd, so it neither counts as a member nor is refused as one. The webhook, the UI backend's plan, the reboot, shutdown and reset node actions and the removal finalizer count the approved control planes that have converged (`deleteguard.CountControlPlaneMembers`) for the quorum and last-control-plane rule. The declared-count rule still counts approved control planes, and is skipped for a machine that is not a member. The removal finalizer, which can read etcd, also requires that the live member list does not name the machine; when etcd cannot be read it checks the removal as a member. The webhook and the plan cannot ask etcd, so they act on the status alone, and the finalizer is where a mistake is caught.

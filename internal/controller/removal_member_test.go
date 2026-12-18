@@ -141,3 +141,45 @@ var _ = Describe("removal follows etcd membership, not spec.role", func() {
 		Expect(peerURLRemoval("https://10.0.2.99:2380").etcdRemoveIDs).To(BeEmpty())
 	})
 })
+
+var _ = Describe("removal counts etcd members, not approved control planes", func() {
+	// Two approved control planes, one etcd member: node-a is in etcd, node-b never joined (its first boot failed).
+	newPair := func() (*TalosMachineReconciler, *ichorv1alpha1.TalosMachine, *ichorv1alpha1.TalosMachine) {
+		GinkgoHelper()
+
+		cluster := newTestClusterWithCount(3, newTestSecret(newTestBundle("v1.14")).Name)
+		a := newMemberControlPlane(cluster.Name, "61")
+		b := newMemberControlPlane(cluster.Name, "62")
+		setHostname(a, "node-a")
+		setHostname(b, "node-b")
+
+		b = fetchMachine(b)
+		b.Status.AppliedConfigHash = ""
+		Expect(k8sClient.Status().Update(ctx, b)).To(Succeed())
+
+		fake := &fakeTalosClient{etcdMembers: []EtcdMember{{ID: 1, Hostname: "node-a"}}}
+		r := newTestReconciler(fake)
+		reconcileEach(r, []*ichorv1alpha1.TalosMachine{a, b})
+
+		return r, a, b
+	}
+
+	It("removes the control plane that never joined etcd", func() {
+		r, _, b := newPair()
+
+		Expect(k8sClient.Delete(ctx, fetchMachine(b))).To(Succeed())
+		_, _ = reconcileMachine(r, b)
+
+		Expect(machineGone(b)).To(BeTrue(), "a machine that is not an etcd member takes nothing from quorum")
+	})
+
+	It("still refuses the one etcd member", func() {
+		r, a, _ := newPair()
+
+		Expect(k8sClient.Delete(ctx, fetchMachine(a))).To(Succeed())
+		_, _ = reconcileMachine(r, a)
+
+		cond := expectRemoval(fetchMachine(a), reasonRemovalRefused)
+		Expect(cond.Message).To(ContainSubstring("last control plane"))
+	})
+})

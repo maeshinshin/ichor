@@ -503,7 +503,15 @@ func (v *TalosMachineCustomValidator) checkControlPlaneRemoval(ctx context.Conte
 	// removal.go's check is the authoritative one for the case this one
 	// cannot see -- concurrent deletes of different control planes -- and
 	// is what actually decides whether the object ever stops existing.
-	controlPlanes, err := deleteguard.CountApprovedControlPlanes(ctx, v.APIReader, obj.Namespace, obj.Spec.ClusterRef.Name)
+	//
+	// A control plane that never converged is not an etcd member, so its removal takes nothing from
+	// quorum, and it is not counted as one of the members the others would leave behind. The webhook
+	// cannot ask etcd; the removal finalizer confirms against the live member list.
+	if deleteguard.NeverConverged(obj) {
+		return nil
+	}
+
+	controlPlanes, err := deleteguard.CountControlPlaneMembers(ctx, v.APIReader, obj.Namespace, obj.Spec.ClusterRef.Name, obj.Name)
 	if err != nil {
 		return err
 	}

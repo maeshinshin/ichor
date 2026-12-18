@@ -172,28 +172,6 @@ func TestSecureBootWarnings(t *testing.T) {
 			t.Errorf("integrity under SecureBoot is Talos's default, got warnings %v", warns)
 		}
 	})
-
-	t.Run("a TPM key that requires SecureBoot with the mode Off warns", func(t *testing.T) {
-		yes := true
-		sec := &ichorv1alpha1.TalosClusterSecurity{
-			DiskEncryption: &ichorv1alpha1.TalosClusterDiskEncryption{Type: "tpm", RequireSecureBoot: &yes},
-		}
-
-		warns, err := v.ValidateCreate(ctx, secTestCluster(sec))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if !warned(warns, "requireSecureBoot") {
-			t.Errorf("warnings %v", warns)
-		}
-
-		sec.SecureBoot = &ichorv1alpha1.TalosClusterSecureBoot{Mode: "Required"}
-
-		if warns, _ = v.ValidateCreate(ctx, secTestCluster(sec)); warned(warns, "requireSecureBoot") {
-			t.Errorf("warned with the mode Required: %v", warns)
-		}
-	})
 }
 
 // A Required cluster warns about an explicit installer image that is not the SecureBoot variant.

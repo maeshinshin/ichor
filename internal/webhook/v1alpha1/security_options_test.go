@@ -212,7 +212,10 @@ func TestSecurityDiskEncryptionNeedsConfirmation(t *testing.T) {
 	}
 
 	enc := func(typ string) *ichorv1alpha1.TalosClusterSecurity {
-		return &ichorv1alpha1.TalosClusterSecurity{DiskEncryption: &ichorv1alpha1.TalosClusterDiskEncryption{Type: typ}}
+		return &ichorv1alpha1.TalosClusterSecurity{
+			DiskEncryption: &ichorv1alpha1.TalosClusterDiskEncryption{Type: typ},
+			SecureBoot:     &ichorv1alpha1.TalosClusterSecureBoot{Mode: "Preferred"},
+		}
 	}
 
 	withMachines := &TalosClusterCustomValidator{APIReader: fake.NewClientBuilder().WithScheme(scheme).WithObjects(machine).Build()}
@@ -316,4 +319,40 @@ func TestTalosAPIAccessInPatch(t *testing.T) {
 			t.Fatalf("want silence, got %v, %v", warnings, err)
 		}
 	})
+}
+
+func TestSecurityTPMNeedsSecureBoot(t *testing.T) {
+	ctx := context.Background()
+	v := &TalosClusterCustomValidator{APIReader: fake.NewClientBuilder().WithScheme(schemeOf(t)).Build()}
+
+	tpm := func(mode string) *ichorv1alpha1.TalosClusterSecurity {
+		s := &ichorv1alpha1.TalosClusterSecurity{DiskEncryption: &ichorv1alpha1.TalosClusterDiskEncryption{Type: "tpm"}}
+		if mode != "" {
+			s.SecureBoot = &ichorv1alpha1.TalosClusterSecureBoot{Mode: mode}
+		}
+
+		return s
+	}
+
+	for _, mode := range []string{"", "Off"} {
+		_, err := v.ValidateCreate(ctx, secTestCluster(tpm(mode)))
+		if err == nil || !strings.Contains(err.Error(), "SecureBoot") || !strings.Contains(err.Error(), "nodeID") {
+			t.Errorf("create with mode %q: want a refusal naming SecureBoot and nodeID, got %v", mode, err)
+		}
+
+		if _, err := v.ValidateUpdate(ctx, secTestCluster(nil), secTestCluster(tpm(mode))); err == nil {
+			t.Errorf("update with mode %q: want a refusal", mode)
+		}
+	}
+
+	for _, mode := range []string{"Preferred", "Required"} {
+		if _, err := v.ValidateCreate(ctx, secTestCluster(tpm(mode))); err != nil {
+			t.Errorf("mode %s: %v", mode, err)
+		}
+	}
+
+	nodeID := &ichorv1alpha1.TalosClusterSecurity{DiskEncryption: &ichorv1alpha1.TalosClusterDiskEncryption{Type: "nodeID"}}
+	if _, err := v.ValidateCreate(ctx, secTestCluster(nodeID)); err != nil {
+		t.Errorf("nodeID without SecureBoot: %v", err)
+	}
 }

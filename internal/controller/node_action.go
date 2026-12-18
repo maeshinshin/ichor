@@ -317,12 +317,12 @@ func (n *nodeRun) controlPlaneGuard(ctx context.Context, doing string) (only boo
 		return false, nil
 	}
 
-	// A control plane that never converged is not an etcd member: stopping it takes nothing from quorum.
-	if deleteguard.NeverConverged(n.m) {
+	// Stopping a machine etcd does not list takes nothing from quorum.
+	if n.notAMember(ctx) {
 		return false, nil
 	}
 
-	count, err := deleteguard.CountControlPlaneMembers(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.cluster.Namespace, n.cluster.Name, n.m.Name)
+	count, err := n.memberCount(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -336,6 +336,38 @@ func (n *nodeRun) controlPlaneGuard(ctx context.Context, doing string) (only boo
 	}
 
 	return false, etcdAllMembersPresent(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.talos, n.cluster, n.m, doing)
+}
+
+// notAMember is true for a control plane that never converged and that etcd, read through its own node, does not
+// list. When etcd cannot be read it is treated as a member: a machine that has not recorded convergence yet can
+// still be one (an adopted node before its first reconcile).
+func (n *nodeRun) notAMember(ctx context.Context) bool {
+	if !deleteguard.NeverConverged(n.m) {
+		return false
+	}
+
+	listCtx, cancel := dialBound(ctx)
+	defer cancel()
+
+	members, err := n.talos.EtcdMemberList(listCtx)
+	if err != nil {
+		return false
+	}
+
+	_, found := matchEtcdMember(members, n.m, "")
+
+	return !found
+}
+
+// memberCount counts the converged control planes, plus the machine itself when it is one that has not
+// converged but is presumed a member (notAMember said no).
+func (n *nodeRun) memberCount(ctx context.Context) (int, error) {
+	count, err := deleteguard.CountControlPlaneMembers(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.cluster.Namespace, n.cluster.Name, n.m.Name)
+	if deleteguard.NeverConverged(n.m) {
+		count++
+	}
+
+	return count, err
 }
 
 // evacuate runs the storage hook before a node is taken away. done is false while replicas still
@@ -718,8 +750,7 @@ func (n *nodeRun) beginReset(ctx context.Context) (ctrl.Result, error) {
 		return ctrl.Result{}, fmt.Errorf("reset needs confirm equal to the node name %q", n.m.Name)
 	}
 
-	// A control plane that never converged is not an etcd member: the removal flow confirms that against etcd.
-	if n.m.Spec.Role == roleControlPlane && !deleteguard.NeverConverged(n.m) {
+	if n.m.Spec.Role == roleControlPlane && !n.notAMember(ctx) {
 		reader := readerOrClient(n.r.APIReader, n.r.Client)
 
 		count, err := deleteguard.CountApprovedControlPlanes(ctx, reader, n.cluster.Namespace, n.cluster.Name)
@@ -727,7 +758,7 @@ func (n *nodeRun) beginReset(ctx context.Context) (ctrl.Result, error) {
 			return ctrl.Result{}, err
 		}
 
-		members, err := deleteguard.CountControlPlaneMembers(ctx, reader, n.cluster.Namespace, n.cluster.Name, n.m.Name)
+		members, err := n.memberCount(ctx)
 		if err != nil {
 			return ctrl.Result{}, err
 		}

@@ -99,11 +99,12 @@ func TestBootstrap_OperatorFollowsTheNodesThatExist(t *testing.T) {
 // policy CRD, because agents that started before it run with the feature off. Without the option nothing rolls.
 func TestBootstrap_L2AnnouncementsRollsTheAgentsAfterTheCRD(t *testing.T) {
 	ds := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{Name: ReleaseName, Namespace: ReleaseNamespace},
-		Status:     appsv1.DaemonSetStatus{DesiredNumberScheduled: 1, NumberReady: 1, UpdatedNumberScheduled: 1},
+		Name:      ReleaseName,
+		Namespace: ReleaseNamespace,
+		Status:    appsv1.DaemonSetStatus{DesiredNumberScheduled: 1, NumberReady: 1, UpdatedNumberScheduled: 1},
 	}
 	kube := kubefakeclient.NewSimpleClientset(readyNode("a", corev1.ConditionTrue), ds)
-	kube.Fake.Resources = []*metav1.APIResourceList{{
+	kube.Resources = []*metav1.APIResourceList{{
 		GroupVersion: l2PolicyGroupVersion, APIResources: []metav1.APIResource{{Name: l2PolicyResource}},
 	}}
 
@@ -112,7 +113,9 @@ func TestBootstrap_L2AnnouncementsRollsTheAgentsAfterTheCRD(t *testing.T) {
 		Values: &apiextensionsv1.JSON{Raw: []byte(`{"l2announcements":{"enabled":true}}`)},
 	}
 
-	if _, err := bootstrap(t.Context(), kube, fakeConfig(), "tenant", cluster, cni.KubeProxyReplaced, time.Second, time.Millisecond); err != nil {
+	_, err := bootstrap(t.Context(), kube, fakeConfig(), "tenant", cluster, cni.KubeProxyReplaced,
+		time.Second, time.Millisecond)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,9 +125,10 @@ func TestBootstrap_L2AnnouncementsRollsTheAgentsAfterTheCRD(t *testing.T) {
 	}
 
 	// The CRD never appears: the install fails naming it instead of reporting a working L2.
-	kube.Fake.Resources = nil
+	kube.Resources = nil
 
-	_, err := bootstrap(t.Context(), kube, fakeConfig(), "tenant", cluster, cni.KubeProxyReplaced, 50*time.Millisecond, 5*time.Millisecond)
+	_, err = bootstrap(t.Context(), kube, fakeConfig(), "tenant", cluster, cni.KubeProxyReplaced,
+		50*time.Millisecond, 5*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), l2PolicyResource) {
 		t.Errorf("err = %v, want one naming %s", err, l2PolicyResource)
 	}
@@ -132,7 +136,9 @@ func TestBootstrap_L2AnnouncementsRollsTheAgentsAfterTheCRD(t *testing.T) {
 	// Not enabled: no roll.
 	plain := kubefakeclient.NewSimpleClientset(readyNode("a", corev1.ConditionTrue), ds.DeepCopy())
 
-	if _, err := bootstrap(t.Context(), plain, fakeConfig(), "tenant", &ichorv1alpha1.TalosCluster{}, cni.KubeProxyEnabled, time.Second, time.Millisecond); err != nil {
+	_, err = bootstrap(t.Context(), plain, fakeConfig(), "tenant", &ichorv1alpha1.TalosCluster{}, cni.KubeProxyEnabled,
+		time.Second, time.Millisecond)
+	if err != nil {
 		t.Fatal(err)
 	}
 

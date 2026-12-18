@@ -27,6 +27,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
@@ -98,7 +99,12 @@ func bootstrap(
 		return ApplyResult{}, fmt.Errorf("cilium: listing the nodes: %w", err)
 	}
 
-	res, err := ApplyForCluster(ctx, cfg, cluster, mode, len(existing.Items), timeout, true)
+	vals, err := EffectiveValuesForNodes(cluster, mode, len(existing.Items))
+	if err != nil {
+		return ApplyResult{}, err
+	}
+
+	res, err := Apply(ctx, cfg, vals, ApplyOptions{Timeout: timeout, Exclusive: true})
 	if err != nil {
 		return res, err
 	}
@@ -126,7 +132,62 @@ func bootstrap(
 			timeout, strings.Join(notReady, ", "), err)
 	}
 
+	if l2, _ := vals["l2announcements"].(map[string]any); res.Adopted && l2["enabled"] == true {
+		if err := restartAgentsForL2(ctx, kube, timeout, interval); err != nil {
+			return res, err
+		}
+	}
+
 	return res, nil
+}
+
+// l2PolicyResource is the CRD the agent needs to run L2 announcements; the operator registers it.
+const (
+	l2PolicyGroupVersion = "cilium.io/v2alpha1"
+	l2PolicyResource     = "ciliuml2announcementpolicies"
+)
+
+// restartAgentsForL2 rolls the agent DaemonSet once the operator has registered the L2 policy CRD. On a
+// fresh install the agents start first, find no CRD and run with L2 announcements off ("enable-l2-announcements
+// actual=false") until restarted; the Cilium chart does not ship its CRDs, so the install cannot order
+// them. This is the same restart `kubectl rollout restart ds cilium` does.
+func restartAgentsForL2(ctx context.Context, kube kubernetes.Interface, timeout, interval time.Duration) error {
+	err := wait.PollUntilContextTimeout(ctx, interval, timeout, true, func(context.Context) (bool, error) {
+		list, err := kube.Discovery().ServerResourcesForGroupVersion(l2PolicyGroupVersion)
+		if err != nil {
+			return false, nil //nolint:nilerr // the group is absent until the operator registers it
+		}
+
+		for _, r := range list.APIResources {
+			if r.Name == l2PolicyResource {
+				return true, nil
+			}
+		}
+
+		return false, nil
+	})
+	if err != nil {
+		return fmt.Errorf("cilium: the operator did not register %s within %s, so the agents cannot run L2 announcements: %w",
+			l2PolicyResource, timeout, err)
+	}
+
+	patch := fmt.Sprintf(`{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":%q}}}}}`,
+		time.Now().Format(time.RFC3339))
+	if _, err := kube.AppsV1().DaemonSets(ReleaseNamespace).Patch(ctx, ReleaseName, types.StrategicMergePatchType,
+		[]byte(patch), metav1.PatchOptions{}); err != nil {
+		return fmt.Errorf("cilium: restarting the agents for L2 announcements: %w", err)
+	}
+
+	return wait.PollUntilContextTimeout(ctx, interval, timeout, true, func(ctx context.Context) (bool, error) {
+		ds, err := kube.AppsV1().DaemonSets(ReleaseNamespace).Get(ctx, ReleaseName, metav1.GetOptions{})
+		if err != nil {
+			return false, nil //nolint:nilerr // a flaky API server is retried until the timeout
+		}
+
+		ok, _ := DaemonSetRolledOut(ds)
+
+		return ok, nil
+	})
 }
 
 func nodeReady(n *corev1.Node) bool {

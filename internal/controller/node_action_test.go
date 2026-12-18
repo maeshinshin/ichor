@@ -797,6 +797,43 @@ var _ = Describe("TalosOperation node actions", func() {
 			Expect(m.Annotations).To(HaveKeyWithValue(resetWipeModeAnnotation, ichorv1alpha1.WipeModeSystemDisk))
 		})
 
+		// An etcd member that has not recorded convergence yet (adopted before its first reconcile) is still a member.
+		It("refuses to reboot or reset a never-converged control plane that etcd lists, and reboots one it does not", func() {
+			f := newNodeFixture(threeControlPlanes())
+			f.cluster.Spec.ControlPlane.Count = 3
+			Expect(k8sClient.Update(ctx, f.cluster)).To(Succeed())
+
+			// cp1 and cp2 have not recorded convergence; etcd lists cp1 and cp3 only, so cp2 never joined.
+			var cp1 *ichorv1alpha1.TalosMachine
+
+			for _, host := range []string{hostCP1, hostCP2} {
+				m := fetchMachine(f.machines[host])
+				m.Status.AppliedConfigHash = ""
+				Expect(k8sClient.Status().Update(ctx, m)).To(Succeed())
+
+				if host == hostCP1 {
+					cp1 = m
+				}
+			}
+
+			f.members(hostCP1, hostCP3)
+
+			got := f.reconcile(f.newOp(hostCP1, nodeSpec(ichorv1alpha1.NodeActionReboot)))
+			Expect(got.Status.FailureReason).To(ContainSubstring("two control planes"))
+			Expect(f.fake(hostCP1).rebootCalls).To(BeZero())
+
+			spec := nodeSpec(ichorv1alpha1.NodeActionReset)
+			spec.Confirm = cp1.Name
+			got = f.reconcile(f.newOp(hostCP1, spec))
+			Expect(got.Status.FailureReason).To(ContainSubstring("quorum"))
+			Expect(resetRequested(fetchMachine(cp1))).To(BeFalse())
+
+			f.members(hostCP2, hostCP3)
+			got = f.reconcile(f.newOp(hostCP1, nodeSpec(ichorv1alpha1.NodeActionReboot)))
+			Expect(got.Status.FailureReason).To(BeEmpty())
+			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseInProgress))
+		})
+
 		It("refuses to reset a control plane the cluster cannot do without", func() {
 			f := newNodeFixture(threeControlPlanes())
 			f.cluster.Spec.ControlPlane.Count = 3

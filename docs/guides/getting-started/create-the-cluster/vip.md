@@ -37,6 +37,18 @@ machine that runs Talos must be reset first.
 > This erases the machine's configuration, certificates (`STATE`) and data
 > (`EPHEMERAL`). Run it only on a machine whose old cluster you are giving up.
 
+If the old cluster is Ichor-managed and its controller still runs, stop it
+first. A wiped control plane comes back in maintenance mode, and a controller
+that still has quorum then applies its configuration again: the node rejoins the
+old cluster. Scale the controller to zero, or delete the `TalosMachine`s first:
+
+```sh
+kubectl -n ichor-system scale deploy -l control-plane=controller-manager --replicas=0
+```
+
+If it ran Rook-Ceph, stop the workloads that mount RBD volumes before the
+wipe: a node with a stuck RBD mount hangs in the reset at `unmountPodMounts`.
+
 Reset it with the old cluster's talosconfig as the current context
 (`ichor reclaim node` does this with an inspection and a typed UUID:
 [Reclaim a machine](../../reclaim-a-machine.md)):

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **A TPM disk key without SecureBoot is refused.** `spec.security.diskEncryption.type: tpm` with `secureBoot.mode` `Off` or unset made the node's STATE volume fail (`failed to read pcr signing public key`), because only a SecureBoot image carries the PCR signing public key. The webhook now refuses it and names the fix: SecureBoot, or `type: nodeID`. The disk encryption guide says so and describes the move from `nodeID` to SecureBoot and TPM.
+- **Cilium L2 announcements work right after `ichor init --l2-announcements`.** The agents started before the operator registered the L2 policy CRD and stayed off until restarted. Init now rolls the agent DaemonSet once the CRD exists.
+- **The guides say how to abandon a whole cluster.** Scale the old controller to zero (or delete the `TalosMachine`s) before resetting its nodes, so it does not apply its configuration again to a wiped node, and stop workloads that mount Ceph RBD volumes before wiping Ceph nodes.
+
 ## v0.4.0 (2026-12-18)
 
 A minor release. Every Ichor object now lives in the controller's namespace (ADR 0175); read Breaking changes before upgrading from v0.3.x.

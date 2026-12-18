@@ -11,6 +11,12 @@ registers nothing. Reset it first.
 
 *Inspect, confirm with the UUID, reset, then approve as usual.*
 
+> [!WARNING]
+> To abandon a whole Ichor-managed cluster, scale its controller to zero first
+> (`kubectl -n ichor-system scale deploy -l control-plane=controller-manager --replicas=0`)
+> or delete its `TalosMachine`s. A controller that still has quorum applies its
+> configuration again to a wiped node in maintenance mode, and the node rejoins.
+
 ## What the reset does
 
 - Wipes the first MiB of `STATE` and `EPHEMERAL`, then reboots. User disks are

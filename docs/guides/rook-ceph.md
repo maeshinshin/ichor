@@ -242,6 +242,10 @@ an OSD, and Ichor does not either.
 Removing an OSD, and the node that holds it, stays a Ceph procedure: mark it
 out, wait for `active+clean`, purge it.
 
+Before wiping or resetting a Ceph node, scale down the workloads that mount
+its RBD volumes. A node with a stuck RBD mount hangs in the reset at
+`unmountPodMounts`.
+
 ## Block volumes for KubeVirt and other non-root workloads
 
 A pod running as a non-root user cannot open a `volumeMode: Block` volume

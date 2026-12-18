@@ -11,17 +11,28 @@ sidebar_order: 5
 ```yaml
 spec:
   security:
+    secureBoot: {mode: Required}                           # tpm needs SecureBoot images
     diskEncryption: {type: tpm, requireSecureBoot: true}   # or nodeID, or kms + kmsEndpoint
 ```
 
 Renders `VolumeConfig` documents for STATE and EPHEMERAL with a LUKS2 key slot 0
 (Talos v1.14), EPHEMERAL's key locked to STATE. Key types:
 
-- `tpm`: sealed in the TPM 2.0, bound to PCR 7. `requireSecureBoot` makes enrolment fail unless SecureBoot is on; without it the key protects no boot chain.
+- `tpm`: sealed in the TPM 2.0, bound to PCR 7. It needs SecureBoot: Talos seals the key with the PCR signing public key, which only a SecureBoot UKI carries. The webhook refuses `tpm` while `secureBoot.mode` is `Off` or unset (set `Preferred` or `Required`, or use `nodeID`). `requireSecureBoot` also makes enrolment fail unless the firmware has SecureBoot on.
 - `nodeID`: derived from the node UUID; protects only against a removed disk.
 - `kms`: a KMS server seals and unseals the key. `kmsEndpoint` must be `https://`; Ichor refuses other schemes.
 
 Static passphrases are not offered (they would sit in the machine config).
+
+## From nodeID to SecureBoot and TPM
+
+A node on the stock installer cannot unlock a TPM-sealed volume, so the move
+is a wipe and rejoin with the SecureBoot image, as in
+[SecureBoot](secureboot.md#moving-an-installed-cluster):
+
+1. Put each machine's firmware in SecureBoot setup mode (clear the platform key in the BIOS) so the SecureBoot ISO enrols its keys.
+2. Set `secureBoot.mode` and `diskEncryption.type: tpm` together, with `ichor.maesh.dev/confirm-disk-encryption-wipe: "true"`.
+3. Back up etcd, then for one node at a time (workers first, control planes with quorum intact): remove it with `--wipe-mode system-disk`, boot it from the SecureBoot ISO, approve it again, and wait for `Ready` and `SecureBoot=True` before the next.
 
 ## Nodes without a TPM
 

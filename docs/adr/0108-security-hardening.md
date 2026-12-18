@@ -362,3 +362,7 @@ Item 6 said the chart's `admission.jobImageRepository` rule applied only to an i
 ## Amendment 2026-11-30: a move or a promotion is a new approval
 
 On an already approved machine, changing `spec.clusterRef.name`, or making `spec.role` `controlplane` from another role, now needs `approve` on `talosmachines/approval` (ADR 0054 keeps both operations legal); before, an editor could do either without the right.
+
+## Amendment 2026-12-18: a TPM key needs SecureBoot images, and the webhook refuses it without
+
+Hardware showed that `diskEncryption.type: tpm` on the stock installer never boots: the STATE volume fails with `failed to read pcr signing public key: open /.extra/tpm2-pcr-public-key.pem: no such file or directory`. Talos v1.14 seals the key under a policy signed by the PCR signing key, and only a SecureBoot UKI carries that key's public half. The earlier text here that a TPM key without SecureBoot only protects no boot chain (and the warning for `requireSecureBoot: true` with mode `Off`) was wrong. The webhook now refuses `type: tpm` on create, and on an update that changes `diskEncryption` or `secureBoot`, while `secureBoot.mode` is `Off` or unset; the message names the fix (set `Preferred` or `Required`, or use `nodeID`). The warning is removed.

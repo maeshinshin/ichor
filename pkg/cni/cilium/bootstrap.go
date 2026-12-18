@@ -184,7 +184,7 @@ func restartAgentsForL2(ctx context.Context, kube kubernetes.Interface, timeout,
 			return false, nil //nolint:nilerr // a flaky API server is retried until the timeout
 		}
 
-		ok, _ := DaemonSetRolledOut(ds)
+		ok, _ := DaemonSetRunsCurrentTemplate(ds)
 
 		return ok, nil
 	})

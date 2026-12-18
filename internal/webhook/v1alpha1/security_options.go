@@ -18,6 +18,7 @@ package v1alpha1
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -72,6 +73,10 @@ func (v *TalosClusterCustomValidator) validateSecurityCreate(ctx context.Context
 		return nil, err
 	}
 
+	if err := tpmNeedsSecureBoot(c); err != nil {
+		return nil, err
+	}
+
 	if err := v.checkControllerReach(ctx, c); err != nil {
 		return nil, err
 	}
@@ -89,6 +94,12 @@ func (v *TalosClusterCustomValidator) validateSecurityUpdate(ctx context.Context
 
 	if err := render.ValidateSecurity(newC); err != nil {
 		return nil, err
+	}
+
+	if secureBootInputsChanged(oldC.Spec.Security, newC.Spec.Security) {
+		if err := tpmNeedsSecureBoot(newC); err != nil {
+			return nil, err
+		}
 	}
 
 	var warns admission.Warnings
@@ -120,6 +131,21 @@ func (v *TalosClusterCustomValidator) validateSecurityUpdate(ctx context.Context
 	}
 
 	return append(warns, sbWarns...), nil
+}
+
+// tpmNeedsSecureBoot refuses a TPM disk key on a cluster that does not use SecureBoot images:
+// Talos seals the key with the PCR signing public key, which only a SecureBoot UKI carries, so
+// the STATE volume of a node on the stock installer never unlocks.
+func tpmNeedsSecureBoot(c *ichorv1alpha1.TalosCluster) error {
+	s := c.Spec.Security
+	if s == nil || s.DiskEncryption == nil || s.DiskEncryption.Type != ichorv1alpha1.DiskEncryptionTPM ||
+		secureboot.Mode(s) != ichorv1alpha1.SecureBootOff {
+		return nil
+	}
+
+	return errors.New("spec.security.diskEncryption.type tpm needs SecureBoot images: Talos seals the TPM key with the PCR signing " +
+		"public key, which only a SecureBoot UKI carries (/.extra/tpm2-pcr-public-key.pem), so a node on the stock installer never " +
+		"unlocks its STATE volume; set spec.security.secureBoot.mode to Preferred or Required, or use diskEncryption.type nodeID")
 }
 
 // secureBootInputsChanged reports whether an update touches what secureBootWarnings judge, so
@@ -158,13 +184,6 @@ func secureBootWarnings(c *ichorv1alpha1.TalosCluster) admission.Warnings {
 		warns = append(warns, "spec.security.kernelLockdown confidentiality is not Talos's default under SecureBoot (integrity is): "+
 			"nodes only reach it from an Image Factory schematic with extraKernelArgs lockdown=confidentiality, set as spec.schematic; "+
 			"the KernelLockdown condition says which nodes do not")
-	}
-
-	if d := s.DiskEncryption; d != nil && d.Type == ichorv1alpha1.DiskEncryptionTPM && d.RequireSecureBoot != nil && *d.RequireSecureBoot &&
-		mode == ichorv1alpha1.SecureBootOff {
-		warns = append(warns, "spec.security.diskEncryption.requireSecureBoot is true but spec.security.secureBoot is not set: "+
-			"enrolling the TPM key fails on a node booted without SecureBoot; set secureBoot.mode to Preferred or Required so the "+
-			"SecureBoot installer is used")
 	}
 
 	return warns

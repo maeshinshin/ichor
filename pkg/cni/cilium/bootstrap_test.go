@@ -22,7 +22,9 @@ import (
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kubefakeclient "k8s.io/client-go/kubernetes/fake"
 
@@ -90,5 +92,52 @@ func TestBootstrap_OperatorFollowsTheNodesThatExist(t *testing.T) {
 
 	if op, _ := rel.Config["operator"].(map[string]any); fmt.Sprint(op["replicas"]) != "1" {
 		t.Errorf("operator = %v, want one replica for the one node", rel.Config["operator"])
+	}
+}
+
+// With L2 announcements on, a fresh install rolls the agent DaemonSet once the operator has registered the
+// policy CRD, because agents that started before it run with the feature off. Without the option nothing rolls.
+func TestBootstrap_L2AnnouncementsRollsTheAgentsAfterTheCRD(t *testing.T) {
+	ds := &appsv1.DaemonSet{
+		ObjectMeta: metav1.ObjectMeta{Name: ReleaseName, Namespace: ReleaseNamespace},
+		Status:     appsv1.DaemonSetStatus{DesiredNumberScheduled: 1, NumberReady: 1, UpdatedNumberScheduled: 1},
+	}
+	kube := kubefakeclient.NewSimpleClientset(readyNode("a", corev1.ConditionTrue), ds)
+	kube.Fake.Resources = []*metav1.APIResourceList{{
+		GroupVersion: l2PolicyGroupVersion, APIResources: []metav1.APIResource{{Name: l2PolicyResource}},
+	}}
+
+	cluster := &ichorv1alpha1.TalosCluster{}
+	cluster.Spec.CNI.Cilium = &ichorv1alpha1.TalosClusterCNICilium{
+		Values: &apiextensionsv1.JSON{Raw: []byte(`{"l2announcements":{"enabled":true}}`)},
+	}
+
+	if _, err := bootstrap(t.Context(), kube, fakeConfig(), "tenant", cluster, cni.KubeProxyReplaced, time.Second, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := kube.AppsV1().DaemonSets(ReleaseNamespace).Get(t.Context(), ReleaseName, metav1.GetOptions{})
+	if got.Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"] == "" {
+		t.Error("the agent DaemonSet was not rolled")
+	}
+
+	// The CRD never appears: the install fails naming it instead of reporting a working L2.
+	kube.Fake.Resources = nil
+
+	_, err := bootstrap(t.Context(), kube, fakeConfig(), "tenant", cluster, cni.KubeProxyReplaced, 50*time.Millisecond, 5*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), l2PolicyResource) {
+		t.Errorf("err = %v, want one naming %s", err, l2PolicyResource)
+	}
+
+	// Not enabled: no roll.
+	plain := kubefakeclient.NewSimpleClientset(readyNode("a", corev1.ConditionTrue), ds.DeepCopy())
+
+	if _, err := bootstrap(t.Context(), plain, fakeConfig(), "tenant", &ichorv1alpha1.TalosCluster{}, cni.KubeProxyEnabled, time.Second, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ = plain.AppsV1().DaemonSets(ReleaseNamespace).Get(t.Context(), ReleaseName, metav1.GetOptions{})
+	if got.Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"] != "" {
+		t.Error("the agents were rolled without L2 announcements")
 	}
 }

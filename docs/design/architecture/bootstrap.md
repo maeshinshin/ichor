@@ -99,7 +99,7 @@ run `ichor rotate ca`. Nothing starts a rotation.
 ## Installing with Helm
 
 `helm install` of the chart in `dist/chart` (Helm repository
-`https://ichor.maesh.dev/charts`, or `oci://ghcr.io/maeshinshin/charts/ichor`
+`https://ichor.maeshin.dev/charts`, or `oci://ghcr.io/maeshinshin/charts/ichor`
 once a release tag is pushed) installs Ichor, not a cluster. `ichor adopt` then
 detects the release, skips its install step, never creates an
 `IchorInstallation`, requires Ichor's version to equal the CLI's, and registers

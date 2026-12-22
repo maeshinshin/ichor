@@ -432,7 +432,7 @@ try {
       check(await menuOpen(), `${tag}: the Copy page menu opens again`)
       check(await ev(`${item('View as Markdown')}?.getAttribute('href') === '${base}${mdOf(at.rotateKeys)}'`), `${tag}: View as Markdown links to the .md`)
       check(!(await ev(`!!${item('Share')}`)), `${tag}: no Share item without the Web Share API`)
-      const canonical = (process.env.DOCS_SITE ?? 'https://ichor.maesh.dev') + base + at.rotateKeys
+      const canonical = (process.env.DOCS_SITE ?? 'https://ichor.maeshin.dev') + base + at.rotateKeys
       // Record what the click lands on, so a failure says whether it hit another item, nothing, or the right item and no copy followed.
       await ev(`window.__clicks = []; document.addEventListener('click', (e) => window.__clicks.push((e.target.closest('[data-slot=dropdown-menu-item]') ?? e.target).textContent.trim().slice(0, 30) || e.target.tagName), { capture: true })`)
       const clicked = await mouse(item('Copy link'))

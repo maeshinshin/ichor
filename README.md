@@ -62,7 +62,7 @@ You need one machine booted from a Talos ISO into maintenance mode.
 Install Ichor with Helm, then register the cluster with `ichor adopt`:
 
 ```sh
-helm repo add ichor https://ichor.maesh.dev/charts
+helm repo add ichor https://ichor.maeshin.dev/charts
 helm install ichor ichor/ichor --version 0.4.1 \
   --namespace ichor-system --create-namespace \
   --set ichorUI.users.enabled=true --set ichorUI.users.externalURL=https://localhost:8443
@@ -80,7 +80,7 @@ Details: [Install Ichor with Helm](docs/guides/install-with-helm.md).
 
 ## Documentation
 
-Published at <https://ichor.maesh.dev/>; in the repository:
+Published at <https://ichor.maeshin.dev/>; in the repository:
 
 - [Getting started](docs/guides/getting-started.md)
 - [Install Ichor with Helm](docs/guides/install-with-helm.md)

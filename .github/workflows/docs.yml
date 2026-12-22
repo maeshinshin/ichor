@@ -1,7 +1,7 @@
 name: Docs
 
 # Builds the documentation site (docs/ rendered by site/) and
-# publishes it to GitHub Pages at https://ichor.maesh.dev/.
+# publishes it to GitHub Pages at https://ichor.maeshin.dev/.
 # One run builds every version: main as /next/ and each minor line vX.Y as /vX.Y/
 # (docs/ of the branch release-X.Y, else of the newest tag vX.Y.*, built with main's site/),
 # and each tag as a frozen /vX.Y.Z/, plus versions.json and the /latest/ redirects
@@ -120,7 +120,7 @@ jobs:
             done
             echo "::error::no chart for the published release $tag in ghcr"; exit 1
           done
-          helm repo index site/dist-all/charts --url https://ichor.maesh.dev/charts
+          helm repo index site/dist-all/charts --url https://ichor.maeshin.dev/charts
           EOF
 
       - name: Upload the site

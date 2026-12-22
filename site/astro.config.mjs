@@ -6,9 +6,9 @@ import { defineConfig } from 'astro/config'
 import { fenceOptions } from './plugins/fence.mjs'
 import { remarkCallouts, remarkDocsLinks, remarkDropTitle, remarkTabs, remarkVersion, versionBase } from './plugins/docs.mjs'
 
-// The defaults are the published site, https://ichor.maesh.dev/; DOCS_SITE and DOCS_BASE move it (a fork).
+// The defaults are the published site, https://ichor.maeshin.dev/; DOCS_SITE and DOCS_BASE move it (a fork).
 // One build is one version of the docs, at <DOCS_BASE>/<DOCS_VERSION>/ (next, or a minor line vX.Y).
-const site = process.env.DOCS_SITE ?? 'https://ichor.maesh.dev'
+const site = process.env.DOCS_SITE ?? 'https://ichor.maeshin.dev'
 const base = versionBase
 const baseSlash = `${base}/`
 

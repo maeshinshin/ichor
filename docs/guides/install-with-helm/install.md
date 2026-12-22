@@ -13,7 +13,7 @@ sidebar_order: 2
 A workflow on each `v*` tag publishes the same signed archive as a Helm repository on the docs site and as an OCI artifact, with the images beside it. Helm is yours to [install](https://helm.sh/docs/intro/install/).
 
 ```sh
-helm repo add ichor https://ichor.maesh.dev/charts
+helm repo add ichor https://ichor.maeshin.dev/charts
 helm repo update
 ```
 

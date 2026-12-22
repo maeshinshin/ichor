@@ -427,6 +427,30 @@ func (c *caRun) etcdExpected() *etcdExpectation {
 	return nil
 }
 
+// etcdMemberHealthy fails unless the etcd service of the node talos is dialed to is Running and healthy
+// and its member answers and sees a leader. name is the machine, for the message.
+func etcdMemberHealthy(ctx context.Context, talos TalosClient, name string) error {
+	state, hasHealth, healthy, err := talos.ServiceState(ctx, serviceEtcd)
+	if err != nil {
+		return fmt.Errorf("reading the etcd service: %w", err)
+	}
+
+	if state != talosServiceRunning || (hasHealth && !healthy) {
+		return fmt.Errorf("etcd is %s on %q and not healthy yet", state, name)
+	}
+
+	st, err := talos.EtcdStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the etcd member of %q: %w", name, err)
+	}
+
+	if st.LeaderID == 0 {
+		return fmt.Errorf("the etcd member of %q sees no leader", name)
+	}
+
+	return nil
+}
+
 // etcdHealthy fails unless etcd can lose one member: on every control plane the service is Running and
 // healthy, the member answers and sees a leader, the member list has one member per control plane,
 // kube-apiserver is ready and no alarm is set. With want, it also requires that the node's etcd PKI is
@@ -437,22 +461,8 @@ func (c *caRun) etcdHealthy(
 ) error {
 	for _, m := range cps {
 		err := c.withNode(ctx, m, bundle, func(ctx context.Context, talos TalosClient) error {
-			state, hasHealth, healthy, err := talos.ServiceState(ctx, serviceEtcd)
-			if err != nil {
-				return fmt.Errorf("reading the etcd service: %w", err)
-			}
-
-			if state != talosServiceRunning || (hasHealth && !healthy) {
-				return fmt.Errorf("etcd is %s on %q and not healthy yet", state, m.Name)
-			}
-
-			st, err := talos.EtcdStatus(ctx)
-			if err != nil {
-				return fmt.Errorf("reading the etcd member of %q: %w", m.Name, err)
-			}
-
-			if st.LeaderID == 0 {
-				return fmt.Errorf("the etcd member of %q sees no leader", m.Name)
+			if err := etcdMemberHealthy(ctx, talos, m.Name); err != nil {
+				return err
 			}
 
 			members, err := talos.EtcdMemberList(ctx)

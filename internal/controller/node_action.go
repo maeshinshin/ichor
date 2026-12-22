@@ -37,6 +37,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -80,6 +81,7 @@ type nodeRun struct {
 	lock    *clusterlock.Lock
 	m       *ichorv1alpha1.TalosMachine
 	talos   TalosClient
+	bundle  *secrets.Bundle
 	spec    *ichorv1alpha1.TalosOperationNodeSpec
 	// dial bounds the short Talos calls of this reconcile.
 	dial context.Context
@@ -130,7 +132,7 @@ func (r *TalosOperationReconciler) advanceNode(
 	dialCtx, cancel := context.WithTimeout(ctx, etcdDialTimeout)
 	defer cancel()
 
-	n := &nodeRun{r: r, op: op, cluster: cluster, lock: lock, m: m, spec: spec, dial: dialCtx}
+	n := &nodeRun{r: r, op: op, cluster: cluster, lock: lock, m: m, spec: spec, dial: dialCtx, bundle: bundle}
 	waiting := op.Status.Node != nil && op.Status.Node.Step == ichorv1alpha1.NodeStepRequested
 
 	n.talos, err = r.TalosClient(dialCtx, cluster, m, bundle)
@@ -335,7 +337,7 @@ func (n *nodeRun) controlPlaneGuard(ctx context.Context, doing string) (only boo
 		return false, fmt.Errorf("cluster %q has two control planes: stopping %q would leave one member, below etcd quorum of two", n.cluster.Name, n.m.Name)
 	}
 
-	return false, etcdAllMembersPresent(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.talos, n.cluster, n.m, doing)
+	return false, n.etcdAllMembersPresent(ctx, doing)
 }
 
 // notAMember is true for a control plane that never converged and that etcd, read through its own node, does not
@@ -666,7 +668,7 @@ func (n *nodeRun) beginDefrag(ctx context.Context) (ctrl.Result, error) {
 	}
 
 	if members > 1 {
-		if err := etcdAllMembersPresent(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.talos, n.cluster, n.m, "defragmenting"); err != nil {
+		if err := n.etcdAllMembersPresent(ctx, "defragmenting"); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
@@ -711,7 +713,7 @@ func (n *nodeRun) beginForfeit(ctx context.Context) (ctrl.Result, error) {
 		return ctrl.Result{}, fmt.Errorf("%q does not lead etcd (member %x does): nothing to hand over", n.m.Name, st.LeaderID)
 	}
 
-	if err := etcdAllMembersPresent(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.talos, n.cluster, n.m, "handing over leadership of"); err != nil {
+	if err := n.etcdAllMembersPresent(ctx, "handing over leadership of"); err != nil {
 		return ctrl.Result{}, err
 	}
 
@@ -990,4 +992,13 @@ func (r *TalosOperationReconciler) abandonNodeAction(ctx context.Context, op *ic
 
 	return clusterlock.New(r.Client, types.NamespacedName{Namespace: cluster.Namespace, Name: cluster.Name}, 0).
 		WithReader(r.APIReader).Release(ctx, operationLockIdentity(op))
+}
+
+// etcdAllMembersPresent is the package's guard with the siblings dialed as this operation dials its own node.
+func (n *nodeRun) etcdAllMembersPresent(ctx context.Context, doing string) error {
+	dial := func(ctx context.Context, cp *ichorv1alpha1.TalosMachine) (TalosClient, error) {
+		return n.r.TalosClient(ctx, n.cluster, cp, n.bundle)
+	}
+
+	return etcdAllMembersPresent(ctx, readerOrClient(n.r.APIReader, n.r.Client), n.talos, n.cluster, n.m, doing, dial)
 }

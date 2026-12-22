@@ -182,7 +182,7 @@ func (a *configRolloutAdvancer) Advance(
 
 		return true, nil // nothing pending on this node: no reboot, no hook
 	default:
-		return false, a.begin(ctx, talos, cluster, m, current, rendered)
+		return false, a.begin(ctx, talos, cluster, m, bundle, current, rendered)
 	}
 }
 
@@ -356,7 +356,7 @@ func dialBound(ctx context.Context) (context.Context, context.CancelFunc) {
 // configuration and reboots. A pending change that needs no reboot is applied without one.
 func (a *configRolloutAdvancer) begin(
 	ctx context.Context, talos TalosClient, cluster *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine,
-	current, rendered []byte,
+	bundle *secrets.Bundle, current, rendered []byte,
 ) error {
 	paths, err := pendingPaths(cluster, m, current, rendered, "")
 	if err != nil {
@@ -426,7 +426,11 @@ func (a *configRolloutAdvancer) begin(
 	}
 
 	if m.Spec.Role == roleControlPlane {
-		if err := etcdAllMembersPresent(ctx, a.Client, talos, cluster, m, "rebooting"); err != nil {
+		dial := func(ctx context.Context, cp *ichorv1alpha1.TalosMachine) (TalosClient, error) {
+			return a.TalosClient(ctx, cluster, cp, bundle)
+		}
+
+		if err := etcdAllMembersPresent(ctx, a.Client, talos, cluster, m, "rebooting", dial); err != nil {
 			return err
 		}
 	}
@@ -510,12 +514,13 @@ func (a *configRolloutAdvancer) stageAndReboot(
 
 // etcdAllMembersPresent is the quorum guard of every action that takes a control plane's etcd
 // member away for a while: talos's etcd must list every approved control
-// plane. A reboot takes this member down, and with another one already missing a three-member
+// plane, and every other one must answer with a healthy etcd that sees a leader (a powered-off member
+// stays listed). A reboot takes this member down, and with another one already down a three-member
 // cluster would lose quorum; Talos is not asked to do this for Reboot as it is for Upgrade, so the check is Ichor's.
-// doing completes the refusal ("rebooting", "stopping").
+// doing completes the refusal ("rebooting", "stopping"); dial reaches a sibling control plane.
 func etcdAllMembersPresent(
 	ctx context.Context, reader client.Reader, talos TalosClient, cluster *ichorv1alpha1.TalosCluster,
-	m *ichorv1alpha1.TalosMachine, doing string,
+	m *ichorv1alpha1.TalosMachine, doing string, dial func(context.Context, *ichorv1alpha1.TalosMachine) (TalosClient, error),
 ) error {
 	listCtx, cancelList := dialBound(ctx)
 	members, err := talos.EtcdMemberList(listCtx)
@@ -546,11 +551,38 @@ func etcdAllMembersPresent(
 		if cp.Spec.Hostname != "" && !etcdMemberPresent(members, cp.Spec.Hostname) {
 			return fmt.Errorf("etcd member %q is missing; %s %q could lose quorum", cp.Spec.Hostname, doing, m.Name)
 		}
+
+		if cp.Name == m.Name {
+			continue
+		}
+
+		if err := siblingEtcdHealthy(ctx, dial, cp); err != nil {
+			return fmt.Errorf("control plane %q: %w; %s %q could lose quorum", cp.Name, err, doing, m.Name)
+		}
 	}
 
 	if len(members) < planeCount {
 		return fmt.Errorf("etcd lists %d members for %d approved control planes; %s %q could lose quorum",
 			len(members), planeCount, doing, m.Name)
+	}
+
+	return nil
+}
+
+// siblingEtcdHealthy dials cp and asks whether its etcd member is healthy; a control plane that does
+// not answer is not.
+func siblingEtcdHealthy(ctx context.Context, dial func(context.Context, *ichorv1alpha1.TalosMachine) (TalosClient, error), cp *ichorv1alpha1.TalosMachine) error {
+	dialCtx, cancel := dialBound(ctx)
+	defer cancel()
+
+	c, err := dial(dialCtx, cp)
+	if err != nil {
+		return fmt.Errorf("etcd is not healthy: dialing it failed: %w", err)
+	}
+	defer closeTalosClient(c)
+
+	if err := etcdMemberHealthy(dialCtx, c, cp.Name); err != nil {
+		return fmt.Errorf("etcd is not healthy: %w", err)
 	}
 
 	return nil

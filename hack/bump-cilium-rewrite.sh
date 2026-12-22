@@ -85,4 +85,8 @@ make cilium-goldens
 # THIRD-PARTY-NOTICES names the embedded archive and chart version; TestEmbeddedFilesAreInNotices reads it.
 make third-party-notices
 
+# Stage the swap: the tests that read the tracked files (TestTrackedArchivesAreInNotices) still see the old archive otherwise.
+git rm -q --cached --ignore-unmatch "$chart_dir/cilium-$old.tgz"
+git add "$chart_dir/cilium-$new.tgz"
+
 echo "moved the embedded Cilium chart from $old to $new"

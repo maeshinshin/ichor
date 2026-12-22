@@ -623,7 +623,7 @@ ui-shots: ui-fieldindex ## Screenshot signed-in UI pages (desktop+phone, light+d
 # Documentation site: the Markdown in docs/ rendered by Astro in
 # site/, searched with Pagefind, published to GitHub Pages by
 # .github/workflows/docs.yml. DOCS_SITE and DOCS_BASE (default
-# https://ichor.maesh.dev and /) move it, e.g. for a fork.
+# https://ichor.maeshin.dev and /) move it, e.g. for a fork.
 # One build is one version at <DOCS_BASE>/<DOCS_VERSION>/ (next, the default, or
 # a release tag vX.Y.Z); docs-site-all builds them all.
 

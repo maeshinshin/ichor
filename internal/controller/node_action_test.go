@@ -69,7 +69,7 @@ func newNodeFixture(hosts map[string]string) *nodeFixture {
 		m := newOpTestMachine(f.cluster.Name, role, host)
 		setHostname(m, host)
 		f.machines[host] = m
-		f.fakes[m.Name] = &fakeTalosClient{bootID: testBootIDBefore}
+		f.fakes[m.Name] = &fakeTalosClient{bootID: testBootIDBefore, etcdStatus: EtcdStatus{MemberID: 1, LeaderID: 2}}
 
 		_, err := f.kube.CoreV1().Nodes().Create(context.Background(), drainTestNode(host, false), metav1.CreateOptions{})
 		Expect(err).NotTo(HaveOccurred())
@@ -104,6 +104,13 @@ func (f *nodeFixture) members(hosts ...string) {
 
 	for _, fk := range f.fakes {
 		fk.etcdMembers = list
+	}
+}
+
+// etcdHealthy gives every machine an etcd member that sees a leader.
+func (f *nodeFixture) etcdHealthy() {
+	for _, fk := range f.fakes {
+		fk.etcdStatus = EtcdStatus{MemberID: 1, LeaderID: 2}
 	}
 }
 
@@ -393,6 +400,27 @@ var _ = Describe("TalosOperation node actions", func() {
 			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseInProgress))
 		})
 
+		It("refuses a control plane while another member is listed but its etcd is unhealthy", func() {
+			f := newNodeFixture(threeControlPlanes())
+			f.members(hostCP1, hostCP2, hostCP3)
+			f.etcdHealthy()
+			f.fake(hostCP1).serviceUnhealthy = true
+
+			got := f.reconcile(f.newOp(hostCP2, nodeSpec(ichorv1alpha1.NodeActionReboot)))
+			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhasePaused))
+			Expect(got.Status.FailureReason).To(ContainSubstring("not healthy"))
+			Expect(f.fake(hostCP2).rebootCalls).To(BeZero())
+
+			f.fake(hostCP1).serviceUnhealthy, f.fake(hostCP1).etcdStatus = false, EtcdStatus{MemberID: 1}
+			got = f.reconcile(f.newOp(hostCP2, nodeSpec(ichorv1alpha1.NodeActionReboot)))
+			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhasePaused), "a member that sees no leader is not healthy")
+			Expect(f.fake(hostCP2).rebootCalls).To(BeZero())
+
+			f.etcdHealthy()
+			Expect(f.reconcile(f.newOp(hostCP2, nodeSpec(ichorv1alpha1.NodeActionReboot))).Status.Phase).
+				To(Equal(ichorv1alpha1.TalosOperationPhaseInProgress))
+		})
+
 		It("pauses on a failed Reboot call, uncordons, and never retries by itself", func() {
 			f := newNodeFixture(map[string]string{hostW1: roleWorker})
 			f.fake(hostW1).rebootErr = errors.New("boom")
@@ -536,6 +564,18 @@ var _ = Describe("TalosOperation node actions", func() {
 			got := f.reconcile(f.newOp(hostCP3, nodeSpec(ichorv1alpha1.NodeActionShutdown)))
 			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhasePaused))
 			Expect(f.fake(hostCP3).shutdownCalls).To(BeEmpty())
+		})
+
+		It("refuses a control plane while another member is listed but its etcd is unhealthy", func() {
+			f := newNodeFixture(threeControlPlanes())
+			f.members(hostCP1, hostCP2, hostCP3)
+			f.etcdHealthy()
+			f.fake(hostCP1).serviceUnhealthy = true
+
+			got := f.reconcile(f.newOp(hostCP2, nodeSpec(ichorv1alpha1.NodeActionShutdown)))
+			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhasePaused))
+			Expect(got.Status.FailureReason).To(ContainSubstring("not healthy"))
+			Expect(f.fake(hostCP2).shutdownCalls).To(BeEmpty())
 		})
 
 		It("stops the only control plane without a drain, because the API goes away with it", func() {

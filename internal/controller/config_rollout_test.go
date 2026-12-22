@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -229,6 +230,7 @@ var _ = Describe("configRolloutAdvancer", func() {
 		fake := &fakeTalosClient{
 			current: f.before(cp), bootID: testBootIDBefore,
 			etcdMembers: []EtcdMember{{ID: 1, Hostname: "node-cr-cp1"}}, // cp2 is not a member
+			etcdStatus:  EtcdStatus{MemberID: 1, LeaderID: 2},
 		}
 
 		done, err := newRolloutAdvancer(fake).Advance(ctx, f.cluster, fetchMachine(cp), nil)
@@ -240,6 +242,38 @@ var _ = Describe("configRolloutAdvancer", func() {
 		fake.etcdMembers = append(fake.etcdMembers, EtcdMember{ID: 2, Hostname: "node-cr-cp2"})
 
 		advanceOK(newRolloutAdvancer(fake).Advance, f.cluster, fetchMachine(cp), nil)
+		Expect(fake.rebootCalls).To(Equal(1))
+	})
+
+	It("refuses to reboot a control plane while another control plane is listed in etcd but unhealthy", func() {
+		f := newRolloutFixtureFor(roleControlPlane)
+		cp := newTestControlPlane(f.cluster.Name, "43")
+		other := newTestControlPlane(f.cluster.Name, "44")
+		setHostname(cp, "node-cr-hcp1")
+		setHostname(other, "node-cr-hcp2")
+		newTestNode("node-cr-hcp1", true)
+
+		members := []EtcdMember{{ID: 1, Hostname: "node-cr-hcp1"}, {ID: 2, Hostname: "node-cr-hcp2"}}
+		status := EtcdStatus{MemberID: 1, LeaderID: 2}
+		fake := &fakeTalosClient{current: f.before(cp), bootID: testBootIDBefore, etcdMembers: members, etcdStatus: status}
+		down := &fakeTalosClient{etcdMembers: members, etcdStatus: status, serviceUnhealthy: true}
+
+		a := newRolloutAdvancer(fake)
+		a.TalosClient = func(_ context.Context, _ *ichorv1alpha1.TalosCluster, m *ichorv1alpha1.TalosMachine, _ *secrets.Bundle) (TalosClient, error) {
+			if m.Name == other.Name {
+				return down.dialedAs(m), nil
+			}
+
+			return fake.dialedAs(m), nil
+		}
+
+		done, err := a.Advance(ctx, f.cluster, fetchMachine(cp), nil)
+		Expect(err).To(MatchError(ContainSubstring("not healthy")))
+		Expect(done).To(BeFalse())
+		Expect(fake.rebootCalls).To(BeZero())
+
+		down.serviceUnhealthy = false
+		advanceOK(a.Advance, f.cluster, fetchMachine(cp), nil)
 		Expect(fake.rebootCalls).To(Equal(1))
 	})
 

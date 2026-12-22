@@ -92,6 +92,7 @@ on.
 | Refused | Why |
 |---|---|
 | A control plane of a two-control-plane cluster | One etcd member would be left, below quorum. |
+| A control plane while another one is down or its etcd is unhealthy | Stopping it would take etcd below quorum. Power the other one on first. |
 | The last worker | Needs `--override`. |
 
 ## If the shutdown pauses

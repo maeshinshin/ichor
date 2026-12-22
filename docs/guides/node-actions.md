@@ -37,10 +37,10 @@ does not cover them.
 
 | Action | Refused when |
 |---|---|
-| Reboot | The node is not Ready. On a control plane: the cluster has exactly two (a stop leaves one member, below quorum), or etcd does not list every control plane. On the last schedulable Ready worker, unless `--override` (needs the `override` verb on the node). |
+| Reboot | The node is not Ready. On a control plane: the cluster has exactly two (a stop leaves one member, below quorum), or etcd does not list every control plane, or another control plane does not answer with a healthy etcd member. On the last schedulable Ready worker, unless `--override` (needs the `override` verb on the node). |
 | Restart service | The service is not on the allowlist. |
-| Defrag etcd | The node is a worker; or it leads a multi-member etcd and `--allow-leader` is not set (writes pause for the whole cluster); or a member is missing; or etcd still reports an alarm afterwards. |
-| Forfeit leadership | The node is a worker, etcd has one member, the node does not lead, or a member is missing. |
+| Defrag etcd | The node is a worker; or it leads a multi-member etcd and `--allow-leader` is not set (writes pause for the whole cluster); or a member is missing or unhealthy; or etcd still reports an alarm afterwards. |
+| Forfeit leadership | The node is a worker, etcd has one member, the node does not lead, or a member is missing or unhealthy. |
 
 The only control plane can be rebooted: the Kubernetes API is unavailable until
 it is back, and the plan says so. With no other Ready, schedulable node the

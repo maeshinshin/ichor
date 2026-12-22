@@ -26,8 +26,7 @@ grep -q "^version: $new\$" "$unpacked/cilium/Chart.yaml" || { echo "check-cilium
 tar -czf "$unpacked/new.tgz" -C "$unpacked" cilium
 
 cd "$copy"
-# the copy is a repository of its own, so tests that read the tracked files run; the rewrite is staged, as a commit would hold it
+# the copy is a repository of its own, so tests that read the tracked files run; nothing is staged after the rewrite, as in CI
 git init -q && git add -A >/dev/null && git -c user.name=x -c user.email=x@x commit -qm copy
 hack/bump-cilium-rewrite.sh "$old" "$new" "$unpacked/new.tgz"
-git add -A >/dev/null
 go test ./pkg/release/... ./internal/tools/thirdpartynotices/... ./internal/tools/docsciliumversion/... ./pkg/cni/...

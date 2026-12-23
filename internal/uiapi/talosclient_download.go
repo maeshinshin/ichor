@@ -124,7 +124,7 @@ const (
 // configNamespace is the COSI namespace of the machine configuration.
 const configNamespace = "config"
 
-// reviewedBundleTypes lists every resource type Talos v1.14.5 does not mark
+// reviewedBundleTypes lists every resource type Talos v1.14.9 does not mark
 // sensitive, each reviewed for secret material: true is written to the bundle,
 // false is left out (it carries credentials or Kubernetes objects: the rendered
 // manifests hold the kubelet bootstrap token Secret and inline manifests, the
@@ -253,6 +253,7 @@ var reviewedBundleTypes = map[resource.Type]bool{
 	"PCIDevices.hardware.talos.dev":                    true,
 	"PCIDriverRebindConfigs.runtime.talos.dev":         true,
 	"PCIDriverRebindStatuses.runtime.talos.dev":        true,
+	"PCRLockStatuses.hardware.talos.dev":               true,
 	"PCRStatuses.hardware.talos.dev":                   true,
 	"PKIStatuses.etcd.talos.dev":                       true,
 	"PlatformConfigs.net.talos.dev":                    false,
@@ -274,6 +275,7 @@ var reviewedBundleTypes = map[resource.Type]bool{
 	"SecurityStates.talos.dev":                         true,
 	"ServicePIDs.runtime.talos.dev":                    true,
 	"Services.v1alpha1.talos.dev":                      true,
+	"SiderolinkProvisionStatuses.siderolink.talos.dev": true,
 	"SiderolinkStatuses.siderolink.talos.dev":          true,
 	"StaticHosts.net.talos.dev":                        true,
 	"StaticPodServerStatuses.kubernetes.talos.dev":     true,

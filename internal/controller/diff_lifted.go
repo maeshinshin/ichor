@@ -23,7 +23,7 @@ import (
 // normalizeLiftedSettings rewrites the settings the v1alpha1 document spells that Talos 1.14 also spells in a
 // document of their own into that document, as normalizeRegistryMirrors does for registry mirrors. The move table is
 // the one the TalosConfigPatch lift uses (ichorv1alpha1.LiftSettings), so the two cannot drift apart. Talos folds
-// both forms into one resource (for time: timeserver_config.go in v1.14.5 reads NetworkTimeSyncConfig(), whichever
+// both forms into one resource (for time: timeserver_config.go in v1.14.9 reads NetworkTimeSyncConfig(), whichever
 // form set it), so a node an earlier build configured in the v1alpha1 form holds the same setting as the rendered
 // document: no change, no reboot. A field the document already sets makes the move fail, and the settings stay as
 // they were, which the diff then reports.

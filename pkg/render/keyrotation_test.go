@@ -32,6 +32,9 @@ var bothKeys = []string{secretsbundle.TargetServiceAccount, secretsbundle.Target
 
 const legacyAESCBC = "legacy-aescbc-secret"
 
+// aescbcProvider is how secretboxProviders names the bundle's AES-CBC key.
+const aescbcProvider = "aescbc:" + legacyAESCBC
+
 // secretboxProviders returns, in order, the secret of the first key of every provider of the rendered
 // kube-apiserver EncryptionConfiguration.
 func secretboxProviders(t *testing.T, cfg coreconfig.Provider) []string {
@@ -49,11 +52,18 @@ func secretboxProviders(t *testing.T, cfg coreconfig.Provider) []string {
 	out := make([]string, 0, len(providers))
 
 	for _, p := range providers {
-		box, _ := p.(map[string]any)["secretbox"].(map[string]any)
+		kind := ""
+		box, ok := p.(map[string]any)["secretbox"].(map[string]any)
+
+		if !ok {
+			kind = "aescbc:"
+			box, _ = p.(map[string]any)["aescbc"].(map[string]any)
+		}
+
 		keys, _ := box["keys"].([]any)
 
 		if len(keys) != 1 {
-			t.Fatalf("want one key per secretbox provider, got %d", len(keys))
+			t.Fatalf("want one key per provider, got %d", len(keys))
 		}
 
 		key, _ := keys[0].(map[string]any)
@@ -61,7 +71,7 @@ func secretboxProviders(t *testing.T, cfg coreconfig.Provider) []string {
 			t.Fatal("a secretbox key without a name")
 		}
 
-		out = append(out, key["secret"].(string))
+		out = append(out, kind+key["secret"].(string))
 	}
 
 	return out
@@ -245,9 +255,9 @@ func TestKeyRotationKeepsTheOtherProvidersInPlace(t *testing.T) {
 	m := testMachine("node-cp", roleControlPlane, nil)
 
 	for stage, want := range map[string][]string{
-		ichorv1alpha1.KeyRotationStageAccepting: {old.Secrets.SecretboxEncryptionSecret, next.Secretbox, legacyAESCBC},
-		ichorv1alpha1.KeyRotationStageIssuing:   {next.Secretbox, old.Secrets.SecretboxEncryptionSecret, legacyAESCBC},
-		ichorv1alpha1.KeyRotationStageDropping:  {next.Secretbox, legacyAESCBC},
+		ichorv1alpha1.KeyRotationStageAccepting: {old.Secrets.SecretboxEncryptionSecret, next.Secretbox, aescbcProvider},
+		ichorv1alpha1.KeyRotationStageIssuing:   {next.Secretbox, old.Secrets.SecretboxEncryptionSecret, aescbcProvider},
+		ichorv1alpha1.KeyRotationStageDropping:  {next.Secretbox, aescbcProvider},
 	} {
 		cfg, err := BuildConfig(cluster, m, &old, nil, &SystemInputs{KeyRotation: &KeyRotation{Stage: stage, New: next}})
 		if err != nil {

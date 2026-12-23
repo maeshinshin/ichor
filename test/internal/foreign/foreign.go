@@ -53,9 +53,9 @@ const (
 
 	schematic = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
 	// cachedVersion is the Talos version whose ISO is already cached as a DataVolume: the release set's.
-	cachedVersion = "v1.14.5"
+	cachedVersion = "v1.14.9"
 	// foreignK8sVersion is the Kubernetes a foreign cluster starts on when a test does not say: the latest 1.34
-	// patch minus one. Cilium 1.19 is tested with 1.32 to 1.35 and Talos v1.14.5 supports 1.33 to 1.37. A test that
+	// patch minus one. Cilium 1.19 is tested with 1.32 to 1.35 and Talos v1.14.9 supports 1.33 to 1.37. A test that
 	// upgrades to the release set starts one minor below it (see TestA1Upgrade).
 	foreignK8sVersion = "v1.34.12"
 	// foreignCiliumVersion is the Cilium the foreign clusters start with: one minor below the embedded 1.20.6, so
@@ -568,7 +568,7 @@ func (c *Cluster) generate(mirror string) error {
 		args = append(args, "--config-patch-worker", "@"+wFile)
 	}
 	// Adopt refuses a Kubernetes newer than the release set, and talosctl's default for
-	// Talos v1.14.5 is newer, so the foreign cluster starts one patch below the set.
+	// Talos v1.14.9 is newer, so the foreign cluster starts one patch below the set.
 	k8s := cmp.Or(o.K8sVersion, foreignK8sVersion)
 	args = append(args, "--kubernetes-version", strings.TrimPrefix(k8s, "v"))
 	if mirror != "" {

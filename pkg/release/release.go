@@ -51,7 +51,7 @@ type Set struct {
 // release and Kubernetes release agree with pkg/machinery in go.mod (the test in this package checks
 // it).
 var Pinned = Set{
-	Talos:           "v1.14.5",
+	Talos:           "v1.14.9",
 	VersionContract: "v1.14",
 	Kubernetes:      "v1.36.6",
 	Cilium:          cilium.ChartVersion,

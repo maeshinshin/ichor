@@ -31,5 +31,5 @@ From a downloaded `ichor` CLI to a running cluster managed by Ichor.
 | [`kubectl`](https://kubernetes.io/docs/tasks/tools/) | Steps 3 and 4; the CLI does not bundle it |
 
 > [!IMPORTANT]
-> Boot Talos v1.14.5 or newer: `ichor init` refuses an older node before it
+> Boot Talos v1.14.9 or newer: `ichor init` refuses an older node before it
 > writes anything. Ichor does not boot machines; use an ISO, PXE or anything else.

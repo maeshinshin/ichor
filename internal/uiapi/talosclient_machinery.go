@@ -384,7 +384,7 @@ func (t *machineryNodeTalosClient) StreamLogs(ctx context.Context, service strin
 
 // kernelLogTime matches the prefix Talos's Dmesg puts on every line:
 // "%s: %7s: [%s]: %s" of facility, priority, time.RFC3339Nano and message
-// (internal/app/machined/internal/server/v1alpha1, Server.Dmesg, v1.14.5).
+// (internal/app/machined/internal/server/v1alpha1, Server.Dmesg, v1.14.9).
 var kernelLogTime = regexp.MustCompile(`^\w+: +\w+: \[([^\]]+)\]: `)
 
 // parseLogTime returns the wall-clock time a log line carries itself, or the

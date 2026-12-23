@@ -84,7 +84,7 @@ func TestClusterStatusHumanOutput(t *testing.T) {
 	}
 
 	want := "initshow · ichor-system\n" +
-		"  Talos        v1.14.5\n" +
+		"  Talos        v1.14.9\n" +
 		"  Kubernetes   v1.36.6\n" +
 		"  Cilium       1.20.4\n" +
 		"  Endpoint     10.244.1.136 (node)\n" +
@@ -149,7 +149,7 @@ func TestClusterGetHumanOutput(t *testing.T) {
   Created      5m ago
 
 Versions
-  Talos        v1.14.5
+  Talos        v1.14.9
   Contract     v1.14
   Kubernetes   v1.36.4 (behind: this Ichor ships v1.36.6)
   Cilium       1.20.4
@@ -197,8 +197,8 @@ func TestClusterListHumanOutput(t *testing.T) {
 	}
 
 	want := "NAME      TALOS    KUBERNETES  CNI                  ENDPOINT      READY  AGE\n" +
-		"initshow  v1.14.5  v1.36.6     cilium               10.244.1.136  ✓      5m\n" +
-		"second    v1.14.5  v1.36.6     unmanaged (flannel)  10.244.1.136  …      3d\n"
+		"initshow  v1.14.9  v1.36.6     cilium               10.244.1.136  ✓      5m\n" +
+		"second    v1.14.9  v1.36.6     unmanaged (flannel)  10.244.1.136  …      3d\n"
 	wantText(t, out.String(), want)
 
 	out.Reset()
@@ -342,7 +342,7 @@ func TestVersionHumanOutput(t *testing.T) {
 
 	want := "ichor        v0.1.0\n" +
 		"installed    v0.1.0\n" +
-		"new installs Talos v1.14.5 · Kubernetes v1.36.6 · Cilium 1.20.4 (contract v1.14)\n"
+		"new installs Talos v1.14.9 · Kubernetes v1.36.6 · Cilium 1.20.4 (contract v1.14)\n"
 	wantText(t, out.String(), want)
 
 	info.Server.SpecVersion, info.Server.LatestRelease = "v0.2.0", humanLatest
@@ -395,7 +395,7 @@ func TestMachineFormatsOfTheConvertedCommandsAreUnchanged(t *testing.T) {
 	}{
 		"get clusters yaml": {func(b *bytes.Buffer) error {
 			return printAPI(b, &pb.ListClustersResponse{Clusters: []*pb.Cluster{cl}}, renderClusterList)
-		}, "clusters:\n- endpoint: 10.244.1.136\n  ref:\n    name: initshow\n    namespace: ichor-system\n  talosVersion: v1.14.5\n"},
+		}, "clusters:\n- endpoint: 10.244.1.136\n  ref:\n    name: initshow\n    namespace: ichor-system\n  talosVersion: v1.14.9\n"},
 		"describe node yaml": {func(b *bytes.Buffer) error {
 			return printAPI(b, &pb.GetMachineResponse{Machine: m}, func(h *human, r *pb.GetMachineResponse) error { return renderMachineGet(h, r.GetMachine()) })
 		}, "machine:\n  approvalState: MACHINE_APPROVAL_STATE_APPROVED\n  ref:\n    name: m\n    namespace: ichor-system\n  role: MACHINE_ROLE_CONTROL_PLANE\n"},
@@ -432,7 +432,7 @@ func TestMachineFormatOfClusterStatusIsTheKeyValueLines(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		want := "cluster: default/adopt-cluster\ntalos: v1.14.5\nkubernetes: " + statusFixtureCluster().Spec.KubernetesVersion +
+		want := "cluster: default/adopt-cluster\ntalos: v1.14.9\nkubernetes: " + statusFixtureCluster().Spec.KubernetesVersion +
 			"\nendpoint: 10.0.0.5\ncni: cilium\n"
 		if out.String() != want {
 			t.Errorf("-o %s: got %q, want %q", format, out.String(), want)

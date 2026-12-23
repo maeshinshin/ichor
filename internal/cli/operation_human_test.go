@@ -36,7 +36,7 @@ import (
 
 const (
 	opHumanName    = "upgrade-talos-x7k2p"
-	opHumanTalos   = "Upgrade Talos v1.14.3 → v1.14.5"
+	opHumanTalos   = "Upgrade Talos v1.14.3 → v1.14.9"
 	opHumanFailure = "drain of cp2 timed out: pod etcd-backup cannot be evicted"
 )
 
@@ -110,7 +110,7 @@ func TestOperationGetHumanOutputOfAFailedOperation(t *testing.T) {
 
 	want := `upgrade-talos-x7k2p · ichor-system
   Kind         talos
-  Summary      Upgrade Talos v1.14.3 → v1.14.5
+  Summary      Upgrade Talos v1.14.3 → v1.14.9
   Cluster      initshow
   Phase        ✗ Paused
   Failure      drain of cp2 timed out: pod etcd-backup cannot be evicted
@@ -118,7 +118,7 @@ func TestOperationGetHumanOutputOfAFailedOperation(t *testing.T) {
   Created      12m ago
 
 Details
-  Target Talos version v1.14.5
+  Target Talos version v1.14.9
   Max unavailable      1
 
 Nodes
@@ -168,7 +168,7 @@ func TestOperationCreatedPausedAndDeletedHumanOutput(t *testing.T) {
 
 	want := `Started upgrade-talos-x7k2p · ichor-system
   Kind         talos
-  Summary      Upgrade Talos v1.14.3 → v1.14.5
+  Summary      Upgrade Talos v1.14.3 → v1.14.9
   Cluster      initshow
   Phase        … Pending
   Spec         changed to the target first
@@ -202,7 +202,7 @@ func TestUpgradeTargetsHumanOutput(t *testing.T) {
 	}
 
 	want := "VERSION  KIND         DEFAULT\n" +
-		"v1.14.5  recommended  ✓\n" +
+		"v1.14.9  recommended  ✓\n" +
 		"v1.14.4  patch        -\n" +
 		"v1.14.3  patch        -\n" +
 		"v1.15.0  next-minor   -\n"
@@ -237,7 +237,7 @@ func TestMachineFormatsOfTheOperationCommandsAreUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := "available: true\ndefault: v1.14.5\npatch:\n- v1.14.4\nrecommended:\n- v1.14.5\n"; out.String() != want {
+	if want := "available: true\ndefault: v1.14.9\npatch:\n- v1.14.4\nrecommended:\n- v1.14.9\n"; out.String() != want {
 		t.Errorf("upgrade --list -o yaml: %q, want %q", out.String(), want)
 	}
 
@@ -317,7 +317,7 @@ func TestWatchHumanShowsOneStepAndEndsItWithTheTime(t *testing.T) {
 	w.show(op)
 	w.end(op)
 
-	want := "Upgrade Talos v1.14.3 → v1.14.5\n" +
+	want := "Upgrade Talos v1.14.3 → v1.14.9\n" +
 		"operation upgrade-talos-x7k2p · cluster initshow\n" +
 		"… talos — InProgress · 0/1 nodes · upgrading cp1\n" +
 		"… talos — InProgress · 1/1 nodes · upgrading cp2\n" +
@@ -341,7 +341,7 @@ func TestWatchHumanEndsFailedAndPausedByTheOperator(t *testing.T) {
 	w.show(op)
 	w.end(op)
 
-	want := "Upgrade Talos v1.14.3 → v1.14.5\n" +
+	want := "Upgrade Talos v1.14.3 → v1.14.9\n" +
 		"operation upgrade-talos-x7k2p · cluster initshow\n" +
 		"… talos — Paused · resume with `ichor resume operation upgrade-talos-x7k2p`\n" +
 		"✗ talos — Failed\n"

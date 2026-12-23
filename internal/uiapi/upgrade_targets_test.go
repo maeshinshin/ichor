@@ -51,11 +51,11 @@ func listUpgradeTargets(t *testing.T, srv *Server, kind pb.OperationKind) *pb.Li
 }
 
 func TestListUpgradeTargetsGroupsTheTalosReleasesTheClusterCanTake(t *testing.T) {
-	// Talos 1.12.0 on Kubernetes 1.34.2: 1.14.5 is the release set and a valid upgrade, 1.14.3 skips a
+	// Talos 1.12.0 on Kubernetes 1.34.2: 1.14.9 is the release set and a valid upgrade, 1.14.3 skips a
 	// minor and is not offered, 1.15 is unknown to this machinery.
 	srv, _ := opServer(t,
 		upgradeCluster("v1.12.0", "1.20.0"),
-		recordedLists([]string{"v1.15.0", "v1.14.5", fixtureTalos, opOldTalos, "v1.12.4", "v1.12.0"}, nil, ""),
+		recordedLists([]string{"v1.15.0", "v1.14.9", fixtureTalos, opOldTalos, "v1.12.4", "v1.12.0"}, nil, ""),
 	)
 
 	m := listUpgradeTargets(t, srv, pb.OperationKind_OPERATION_KIND_TALOS)
@@ -64,12 +64,12 @@ func TestListUpgradeTargetsGroupsTheTalosReleasesTheClusterCanTake(t *testing.T)
 		t.Fatalf("available = %v, reason = %q", m.GetAvailable(), m.GetUnavailableReason())
 	}
 
-	if !slices.Equal(m.GetRecommended(), []string{"v1.14.5"}) || !slices.Equal(m.GetPatch(), []string{"v1.12.4"}) ||
+	if !slices.Equal(m.GetRecommended(), []string{"v1.14.9"}) || !slices.Equal(m.GetPatch(), []string{"v1.12.4"}) ||
 		!slices.Equal(m.GetNextMinor(), []string{opOldTalos}) {
 		t.Fatalf("recommended %v, patch %v, next minor %v", m.GetRecommended(), m.GetPatch(), m.GetNextMinor())
 	}
 
-	if m.GetDefault() != "v1.14.5" {
+	if m.GetDefault() != "v1.14.9" {
 		t.Fatalf("default = %q, want the recommended one", m.GetDefault())
 	}
 }

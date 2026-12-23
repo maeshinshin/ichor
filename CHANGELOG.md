@@ -21,6 +21,7 @@ Since v0.4.2, Talos moved from v1.14.5, Kubernetes from v1.36.6 and Cilium from 
 
 ### Fixes
 
+- **Secrets stay readable on a cluster with only an AES-CBC etcd encryption key** (created before Talos 1.3 or migrated from kubeadm, on version contract v1.14). The rendered configuration listed the key under the `secretbox` provider. It now writes with `aescbc`, the provider the key belongs to (fixed in Talos v1.14.6), and also lists it under `secretbox`, so Secrets written before the change stay readable. The change needs a config rollout; while one is under way, a control plane not yet rebooted cannot read a Secret that a rebooted one wrote.
 - **A node shutdown reaches `ShutDown`.** `ichor shutdown node` powered the node off, but the operation stayed `InProgress` and paused after 20 minutes because the node's identity could no longer be read. A node that stops answering after the shutdown was asked for is now recorded as shut down; another machine answering at its address still is not. A storage evacuation the shutdown started is ended when the node is back, or when the operation is deleted while the node is off.
 
 ## v0.4.2 (2026-12-23)

@@ -150,6 +150,11 @@ func (r *TalosOperationReconciler) advanceNode(
 	defer closeTalosClient(n.talos)
 
 	if err := confirmMachine(dialCtx, n.talos, m); err != nil {
+		// The dial is lazy, so a node that is off shows up here, not above.
+		if waiting && spec.Action == ichorv1alpha1.NodeActionShutdown && errors.Is(err, errIdentityUnreadable) {
+			return n.shutDown(ctx)
+		}
+
 		if waiting {
 			return n.wait(ctx, err.Error())
 		}
@@ -559,9 +564,8 @@ func (n *nodeRun) beginShutdown(ctx context.Context) (ctrl.Result, error) {
 	return ctrl.Result{RequeueAfter: operationRequeueInterval}, nil
 }
 
-// awaitShutdown is reached with a Talos client only while the node still answers; a node that
-// no longer does is handled in advanceNode's dial failure, which calls wait. Both paths end
-// here through stoppedOrWait.
+// awaitShutdown is reached only after the node confirmed its identity; advanceNode records one that
+// no longer answers as shut down itself.
 func (n *nodeRun) awaitShutdown(ctx context.Context) (ctrl.Result, error) {
 	rec, _ := recorded(n.op, n.m.Name)
 

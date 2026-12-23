@@ -23,6 +23,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	corev1 "k8s.io/api/core/v1"
@@ -555,6 +557,28 @@ var _ = Describe("TalosOperation node actions", func() {
 			f.fake(hostW1).bootIDErr, f.fake(hostW1).bootID = nil, testBootIDAfter
 			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseCompleted))
 			Expect(f.fake(hostW1).shutdownCalls).To(HaveLen(1))
+		})
+
+		It("rests in ShutDown when the node is off but the lazy dial still succeeds", func() {
+			f := newNodeFixture(map[string]string{hostW1: roleWorker})
+			op := f.newOp(hostW1, nodeSpec(ichorv1alpha1.NodeActionShutdown))
+			f.reconcile(op)
+
+			off := status.Error(codes.Unavailable, "no route to host")
+			f.fake(hostW1).identityErr, f.fake(hostW1).bootIDErr = off, off
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseShutDown))
+
+			f.fake(hostW1).identityErr, f.fake(hostW1).bootIDErr, f.fake(hostW1).bootID = nil, nil, testBootIDAfter
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseCompleted))
+		})
+
+		It("does not take another machine at the address for a stopped node", func() {
+			f := newNodeFixture(map[string]string{hostW1: roleWorker})
+			op := f.newOp(hostW1, nodeSpec(ichorv1alpha1.NodeActionShutdown))
+			f.reconcile(op)
+
+			f.fake(hostW1).identity = HardwareIdentity{UUID: "another-machine"}
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseInProgress))
 		})
 
 		It("refuses a control plane while an etcd member is missing", func() {

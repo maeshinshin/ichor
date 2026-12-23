@@ -581,6 +581,66 @@ var _ = Describe("TalosOperation node actions", func() {
 			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseInProgress))
 		})
 
+		// evacuatingShutdown takes a worker with a Longhorn evacuation to the point where Shutdown was sent.
+		evacuatingShutdown := func() (*nodeFixture, *fakeStorageEvacuator, *ichorv1alpha1.TalosOperation) {
+			f := newNodeFixture(map[string]string{hostW1: roleWorker})
+			evacuator := f.longhornEvacuator()
+			op := f.newOp(hostW1, nodeSpec(ichorv1alpha1.NodeActionShutdown))
+			f.reconcile(op) // begins the evacuation
+			f.reconcile(op) // replicas are gone: Shutdown is sent
+			Expect(f.fake(hostW1).shutdownCalls).To(HaveLen(1))
+
+			return f, evacuator, op
+		}
+
+		It("ends the storage evacuation once the node is back, not while it is off, and only then completes", func() {
+			f, evacuator, op := evacuatingShutdown()
+
+			f.fake(hostW1).bootIDErr = errors.New("connection refused")
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseShutDown))
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseShutDown))
+			Expect(evacuator.endCalls).To(BeZero(), "the node is off")
+
+			f.fake(hostW1).bootIDErr, f.fake(hostW1).bootID = nil, testBootIDAfter
+			evacuator.endErr = errors.New("longhorn is not answering")
+			_, err := reconcileOperation(f.r, op)
+			Expect(err).To(MatchError(ContainSubstring("longhorn is not answering")))
+			Expect(fetchOperation(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseShutDown))
+
+			evacuator.endErr = nil
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseCompleted))
+			Expect(evacuator.endCalls).To(Equal(2))
+		})
+
+		It("ends the storage evacuation when the node is on a new boot before it was ever seen off", func() {
+			f, evacuator, op := evacuatingShutdown()
+
+			f.fake(hostW1).bootID = testBootIDAfter
+			evacuator.endErr = errors.New("longhorn is not answering")
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseInProgress))
+
+			evacuator.endErr = nil
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseCompleted))
+			Expect(evacuator.endCalls).To(Equal(2))
+		})
+
+		It("ends the storage evacuation when an operation resting in ShutDown is deleted", func() {
+			f, evacuator, op := evacuatingShutdown()
+
+			f.fake(hostW1).bootIDErr = errors.New("connection refused")
+			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseShutDown))
+			f.reconcile(op)
+
+			Expect(k8sClient.Delete(ctx, fetchOperation(op))).To(Succeed())
+			Eventually(func(g Gomega) {
+				_, err := reconcileOperation(f.r, op)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(op), &ichorv1alpha1.TalosOperation{})).
+					To(MatchError(apierrors.IsNotFound, "the operation is gone"))
+			}).Should(Succeed())
+			Expect(evacuator.endCalls).To(Equal(1))
+		})
+
 		It("refuses a control plane while an etcd member is missing", func() {
 			f := newNodeFixture(threeControlPlanes())
 			f.members(hostCP1, hostCP2)

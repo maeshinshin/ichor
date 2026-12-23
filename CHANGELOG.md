@@ -10,6 +10,18 @@
 - **Cilium L2 announcements work right after `ichor init --l2-announcements`.** The agents started before the operator registered the L2 policy CRD and stayed off until restarted. Init now rolls the agent DaemonSet once the CRD exists.
 - **The guides say how to abandon a whole cluster.** Scale the old controller to zero (or delete the `TalosMachine`s) before resetting its nodes, so it does not apply its configuration again to a wiped node, and stop workloads that mount Ceph RBD volumes before wiping Ceph nodes.
 
+## v0.4.2 (2026-12-23)
+
+A patch release of fixes to v0.4.1. No CRD field is added or removed.
+
+### Fixes
+
+- **A control plane is not rebooted or shut down while another one's etcd is unhealthy.** The quorum check only asked that etcd list every control plane, and a powered-off member stays listed, so stopping a second one could lose quorum. Every other approved control plane must now answer with a running, healthy etcd that sees a leader. Otherwise the operation pauses with the reason: a node reboot or shutdown, a config rollout that has to reboot a control plane, and an etcd defragmentation or leadership handover on a cluster with more than one member.
+
+### Security
+
+- The docs site moves to parse5 8.1.1 (GHSA-wp8c-jm64-5g84, a crash on crafted input). It is a build-time tool: it is not in the `ichor-ui` bundle or any other shipped artifact.
+
 ## v0.4.1 (2026-12-19)
 
 A patch release of fixes to v0.4.0. No CRD field is added or removed.

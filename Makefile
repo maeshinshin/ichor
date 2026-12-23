@@ -54,8 +54,8 @@ manifests: controller-gen manifests-ichor-ui ## Generate WebhookConfiguration, C
 sync-crds: ## Sync config/crd/bases/ into dist/chart/templates/crd/ (CONTRIBUTING.md explains why, in place of kubebuilder edit --plugins=helm/v2-alpha).
 	go run ./internal/tools/synccrds
 
-CILIUM_CHART_VERSION ?= 1.20.5
-CILIUM_CHART_SHA256 ?= 0c7592eb75179ecf46dd3ec22145916f0164c4401214ea15afb5b230b1d11a21
+CILIUM_CHART_VERSION ?= 1.20.6
+CILIUM_CHART_SHA256 ?= f7039072dc5b78e038aa6327deb37f6e74f9a0a659b9a2113e9616aab750d46a
 
 .PHONY: cilium-chart
 cilium-chart: ## Fetch the pinned Cilium chart into pkg/cni/cilium/chart/ and verify its SHA-256.

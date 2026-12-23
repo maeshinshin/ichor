@@ -41,9 +41,18 @@
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/siderolabs/talos/**", "k8s.io/**", "!k8s.io/utils", "!k8s.io/klog/**", "!k8s.io/kube-openapi", "sigs.k8s.io/controller-runtime"],
       "groupName": "release set: talos and kubernetes",
+      "separateMinorPatch": true,
       "addLabels": ["release-set"],
       "automerge": false,
       "prBodyNotes": ["This moves a module of the pinned release set. ADR 0148 decides which Ichor release it ships in; `Pinned` in `pkg/release/release.go` must move with it (the release tests fail until it does), and a change to `api/`, the CRDs or `proto/` makes it a minor release."]
+    },
+    {
+      "description": "A minor of the release set waits for a tick on the dependency dashboard, in its own group, so a pending minor never hides or blocks the patch.",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor"],
+      "matchPackageNames": ["github.com/siderolabs/talos/**", "k8s.io/**", "!k8s.io/utils", "!k8s.io/klog/**", "!k8s.io/kube-openapi", "sigs.k8s.io/controller-runtime"],
+      "groupName": "release set: talos and kubernetes minor",
+      "dependencyDashboardApproval": true
     },
     {
       "description": "A Kubernetes or api-machinery major can break the CRD (fields are append-only)",

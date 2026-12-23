@@ -76,7 +76,7 @@ const (
 const (
 	crNS    = "ichor-system"
 	prefixE = "ICHOR_E2E_F_PREFIX"
-	// foreignK8sUpgradeStart is where the cases that upgrade Kubernetes to the release set (v1.36.6) start: one
+	// foreignK8sUpgradeStart is where the cases that upgrade Kubernetes to the release set (v1.36.8) start: one
 	// minor below it, in the Cilium 1.19 and Talos v1.14.9 range (the foreign default is v1.34.12).
 	foreignK8sUpgradeStart = "v1.35.10"
 )

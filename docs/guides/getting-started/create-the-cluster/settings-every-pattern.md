@@ -8,7 +8,7 @@ The settings every endpoint pattern shares.
 
 ## The shape of the cluster
 
-A fresh install runs Talos v1.14.9 and Kubernetes v1.36.6 under contract `v1.14`;
+A fresh install runs Talos v1.14.9 and Kubernetes v1.36.8 under contract `v1.14`;
 init refuses other versions.
 
 | Setting | Meaning |

@@ -1129,19 +1129,19 @@ Components:
 - gopkg.in/yaml.v2@v2.4.0
 - helm.sh/helm/v3@v3.21.4
     Copyright 2016 The Kubernetes Authors All Rights Reserved
-- k8s.io/api@v0.36.6
-- k8s.io/apiextensions-apiserver@v0.36.6
-- k8s.io/apimachinery@v0.36.6
-- k8s.io/apiserver@v0.36.6
-- k8s.io/cli-runtime@v0.36.6
-- k8s.io/client-go@v0.36.6
-- k8s.io/component-base@v0.36.6
+- k8s.io/api@v0.36.8
+- k8s.io/apiextensions-apiserver@v0.36.8
+- k8s.io/apimachinery@v0.36.8
+- k8s.io/apiserver@v0.36.8
+- k8s.io/cli-runtime@v0.36.8
+- k8s.io/client-go@v0.36.8
+- k8s.io/component-base@v0.36.8
 - k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a
-- k8s.io/kube-proxy@v0.36.6
-- k8s.io/kube-scheduler@v0.36.6
-- k8s.io/kubectl@v0.36.6
-- k8s.io/kubelet@v0.36.6
-- k8s.io/streaming@v0.36.6
+- k8s.io/kube-proxy@v0.36.8
+- k8s.io/kube-scheduler@v0.36.8
+- k8s.io/kubectl@v0.36.8
+- k8s.io/kubelet@v0.36.8
+- k8s.io/streaming@v0.36.8
 - k8s.io/utils@v0.0.0-20261023123148-ca04ba58ecab
 - oras.land/oras-go/v2@v2.7.0
     Copyright 2021 ORAS Authors.
@@ -3601,9 +3601,9 @@ Found in:
     Copyright (c) 2009 The Go Authors. All rights reserved.
 - github.com/prometheus/client_golang@v1.25.0 (internal/github.com/golang/gddo/LICENSE)
     Copyright (c) 2013 The Go Authors. All rights reserved.
-- k8s.io/apimachinery@v0.36.6 (third_party/forked/golang/LICENSE)
+- k8s.io/apimachinery@v0.36.8 (third_party/forked/golang/LICENSE)
     Copyright (c) 2009 The Go Authors. All rights reserved.
-- k8s.io/client-go@v0.36.6 (third_party/forked/golang/LICENSE)
+- k8s.io/client-go@v0.36.8 (third_party/forked/golang/LICENSE)
     Copyright (c) 2009 The Go Authors. All rights reserved.
 - k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a (pkg/internal/third_party/go-json-experiment/json/LICENSE)
     Copyright (c) 2020 The Go Authors. All rights reserved.
@@ -3620,8 +3620,8 @@ Text: see above.
 
 Found in:
 - github.com/moby/spdystream@v0.5.1 (spdy/PATENTS)
-- k8s.io/apimachinery@v0.36.6 (third_party/forked/golang/PATENTS)
-- k8s.io/client-go@v0.36.6 (third_party/forked/golang/PATENTS)
+- k8s.io/apimachinery@v0.36.8 (third_party/forked/golang/PATENTS)
+- k8s.io/client-go@v0.36.8 (third_party/forked/golang/PATENTS)
 - k8s.io/utils@v0.0.0-20261023123148-ca04ba58ecab (internal/third_party/forked/golang/PATENTS)
 - k8s.io/utils@v0.0.0-20261023123148-ca04ba58ecab (third_party/forked/golang/PATENTS)
 
@@ -3638,7 +3638,7 @@ Found in:
     Copyright (c) 2014 Mitchell Hashimoto
 - github.com/klauspost/compress@v1.20.3 (zstd/internal/xxhash/LICENSE.txt)
     Copyright (c) 2016 Caleb Spare
-- k8s.io/client-go@v0.36.6 (third_party/forked/httpcache/LICENSE)
+- k8s.io/client-go@v0.36.8 (third_party/forked/httpcache/LICENSE)
     Copyright © 2012 Greg Jones (greg.jones@gmail.com)
 - k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a (pkg/internal/third_party/govalidator/LICENSE)
     Copyright (c) 2014 Alex Saskevich

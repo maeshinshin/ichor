@@ -167,13 +167,13 @@ func TestD4Talos(t *testing.T) {
 	flannelRunning(t, c.LocalKube)
 }
 
-// TestD4K8s: a Kubernetes upgrade to the release set (ICHOR_E2E_F_K8S_TARGET, default v1.36.6). The
+// TestD4K8s: a Kubernetes upgrade to the release set (ICHOR_E2E_F_K8S_TARGET, default v1.36.8). The
 // product moves one minor at a time (pkg/upgrade kubernetes_skew.go), so the cluster starts on v1.35.10, not on the
 // foreign default v1.34.12.
 func TestD4K8s(t *testing.T) {
 	c := build(t, foreign.Options{Workers: 1, K8sVersion: foreignK8sUpgradeStart})
 	requireAdopted(t, c, c.LocalKube)
-	target := env("ICHOR_E2E_F_K8S_TARGET", "v1.36.6")
+	target := env("ICHOR_E2E_F_K8S_TARGET", "v1.36.8")
 	start := time.Now()
 	if out, err := ichorCLI(t, c, "upgrade", "kubernetes", target, flagYes); err != nil {
 		t.Fatalf("upgrade kubernetes: %v\n%s", err, out)

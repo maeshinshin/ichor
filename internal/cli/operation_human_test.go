@@ -537,7 +537,7 @@ func TestNodeLiveHumanOutput(t *testing.T) {
 Kubernetes
   Node         talos-cp2
   Ready        ✓ ready
-  Kubelet      v1.36.6
+  Kubelet      v1.36.8
   Schedulable  no
 
 Live disks

@@ -29,7 +29,7 @@ import (
 // Values the human output tests repeat.
 const (
 	humanControlPlane = "control-plane"
-	humanK8s          = "v1.36.6"
+	humanK8s          = "v1.36.8"
 	humanUpToDate     = "up-to-date"
 	humanCluster      = "initshow"
 	humanSvcCIDR      = "10.96.0.0/12"
@@ -110,7 +110,7 @@ func TestHumanBlockAlignsLabelsAndSkipsEmptyValues(t *testing.T) {
 
 	want := "initshow · ichor-system\n" +
 		"  Talos        v1.14.9\n" +
-		"  Kubernetes   v1.36.6\n" +
+		"  Kubernetes   v1.36.8\n" +
 		"  Endpoint     10.0.0.1 (node)\n" +
 		"\n" +
 		"cli          v0.1.0\n" +

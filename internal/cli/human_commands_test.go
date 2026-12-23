@@ -85,7 +85,7 @@ func TestClusterStatusHumanOutput(t *testing.T) {
 
 	want := "initshow · ichor-system\n" +
 		"  Talos        v1.14.9\n" +
-		"  Kubernetes   v1.36.6\n" +
+		"  Kubernetes   v1.36.8\n" +
 		"  Cilium       1.20.4\n" +
 		"  Endpoint     10.244.1.136 (node)\n" +
 		"  Health       ✓ ready\n" +
@@ -151,7 +151,7 @@ func TestClusterGetHumanOutput(t *testing.T) {
 Versions
   Talos        v1.14.9
   Contract     v1.14
-  Kubernetes   v1.36.4 (behind: this Ichor ships v1.36.6)
+  Kubernetes   v1.36.4 (behind: this Ichor ships v1.36.8)
   Cilium       1.20.4
 
 Endpoint
@@ -197,8 +197,8 @@ func TestClusterListHumanOutput(t *testing.T) {
 	}
 
 	want := "NAME      TALOS    KUBERNETES  CNI                  ENDPOINT      READY  AGE\n" +
-		"initshow  v1.14.9  v1.36.6     cilium               10.244.1.136  ✓      5m\n" +
-		"second    v1.14.9  v1.36.6     unmanaged (flannel)  10.244.1.136  …      3d\n"
+		"initshow  v1.14.9  v1.36.8     cilium               10.244.1.136  ✓      5m\n" +
+		"second    v1.14.9  v1.36.8     unmanaged (flannel)  10.244.1.136  …      3d\n"
 	wantText(t, out.String(), want)
 
 	out.Reset()
@@ -342,7 +342,7 @@ func TestVersionHumanOutput(t *testing.T) {
 
 	want := "ichor        v0.1.0\n" +
 		"installed    v0.1.0\n" +
-		"new installs Talos v1.14.9 · Kubernetes v1.36.6 · Cilium 1.20.4 (contract v1.14)\n"
+		"new installs Talos v1.14.9 · Kubernetes v1.36.8 · Cilium 1.20.4 (contract v1.14)\n"
 	wantText(t, out.String(), want)
 
 	info.Server.SpecVersion, info.Server.LatestRelease = "v0.2.0", humanLatest
@@ -518,8 +518,8 @@ func TestVersionRowPrintsTheBareVersionUnlessItDiffers(t *testing.T) {
 		{"equal, up to date", &pb.ComponentVersion{Current: testTalosVersion, Target: testTalosVersion, State: stateUpToDate}, testTalosVersion},
 		{"equal, unknown", &pb.ComponentVersion{Current: testTalosVersion, Target: testTalosVersion, State: "unknown"}, testTalosVersion},
 		{"no target", &pb.ComponentVersion{Current: testTalosVersion}, testTalosVersion},
-		{"behind", &pb.ComponentVersion{Current: testOldK8s, Target: "v1.36.6", State: stateBehind}, "v1.36.4 (behind: this Ichor ships v1.36.6)"},
-		{"differs, empty state", &pb.ComponentVersion{Current: testOldK8s, Target: "v1.36.6"}, "v1.36.4 (this Ichor ships v1.36.6)"},
+		{"behind", &pb.ComponentVersion{Current: testOldK8s, Target: "v1.36.8", State: stateBehind}, "v1.36.4 (behind: this Ichor ships v1.36.8)"},
+		{"differs, empty state", &pb.ComponentVersion{Current: testOldK8s, Target: "v1.36.8"}, "v1.36.4 (this Ichor ships v1.36.8)"},
 	} {
 		if got := versionRow(tc.v); got != tc.want {
 			t.Errorf("%s: versionRow = %q, want %q", tc.name, got, tc.want)

@@ -113,7 +113,7 @@ var rules = []rule{
 	// requiring a reboot").
 	{prefix: "machine.time", safe: true},
 	// TimeSyncConfig is the v1.14 spelling of the same settings: timeserver_config.go and time/sync.go (Talos
-	// v1.14.5) read both through NetworkTimeSyncConfig() and watch the machine config.
+	// v1.14.9) read both through NetworkTimeSyncConfig() and watch the machine config.
 	{prefix: "TimeSyncConfig", safe: true},
 
 	// DNS resolver settings apply through that same live path.
@@ -298,7 +298,7 @@ var rules = []rule{
 	{prefix: "KubeAuditPolicyConfig", apiServerRestart: true},
 	{prefix: "KubeAuthorizerConfig", apiServerRestart: true},
 	{prefix: "KubeAuthenticationConfig", apiServerRestart: true, introducedAfter: machineryconfig.TalosVersion1_13},
-	// The kubelet's own configuration file, Talos v1.14.5 controllers/k8s:
+	// The kubelet's own configuration file, Talos v1.14.9 controllers/k8s:
 	// KubeletConfigController folds KubeletConfig.config (and machine.kubelet.extraConfig) into
 	// k8s.KubeletConfig; KubeletServiceController (kubelet_service.go) rewrites the kubelet
 	// configuration file and stops and starts the kubelet service when it changes. The node does not

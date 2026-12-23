@@ -12,11 +12,11 @@ the controller upgrades control planes one at a time, then workers.
 ```console
 $ ichor upgrade talos --list
 VERSION  KIND   DEFAULT
-v1.14.7  patch  ✓
-v1.14.6  patch  -
+v1.14.9  patch  ✓
+v1.14.8  patch  -
 $ ichor upgrade talos --follow --yes
-using v1.14.7 (the newest listed)
-Upgrade Talos on cluster "demo" from v1.14.5 to v1.14.7.
+using v1.14.9 (the newest listed)
+Upgrade Talos on cluster "demo" from v1.14.5 to v1.14.9.
 Each node is upgraded and REBOOTS.
 …
 ✓ talos — Completed (6m02s)

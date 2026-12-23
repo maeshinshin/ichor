@@ -46,7 +46,7 @@ type kubernetesRange struct {
 // Talos minors the table lacks.
 var talosKubernetes = map[string]kubernetesRange{
 	// https://docs.siderolabs.com/talos/v1.14/getting-started/support-matrix lists Kubernetes
-	// 1.33, 1.34, 1.35, 1.36 and 1.37. Machinery v1.14.5 accepts 1.32.0 to 1.37.99 for this minor.
+	// 1.33, 1.34, 1.35, 1.36 and 1.37. Machinery v1.14.9 accepts 1.32.0 to 1.37.99 for this minor.
 	"1.14": {min: kubernetes133, max: "1.37"},
 }
 

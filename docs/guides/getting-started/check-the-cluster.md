@@ -16,7 +16,7 @@ kubectl get nodes
 ```console
 $ ichor get cluster demo
 demo · ichor-system
-  Talos        v1.14.5
+  Talos        v1.14.9
   Kubernetes   v1.36.6
   Cilium       1.20.6
   Endpoint     192.168.1.50 (node)
@@ -36,7 +36,7 @@ fa70962a  control-plane  approved  ✓      192.168.1.50:50000  demo-cp         
 $ ichor version
 ichor        v{{version}}
 installed    v{{version}}
-new installs Talos v1.14.5 · Kubernetes v1.36.6 · Cilium 1.20.6 (contract v1.14)
+new installs Talos v1.14.9 · Kubernetes v1.36.6 · Cilium 1.20.6 (contract v1.14)
 ```
 
 `get cluster` prints versions, endpoint, health and the conditions; `describe cluster` adds the
@@ -61,7 +61,7 @@ NAME                 KIND    PHASE         TARGET  MESSAGE                      
 upgrade-talos-x7k2p  talos   … InProgress  demo    upgrading talos-cp2 (2 of 3)  12m
 config-r2d9m         config  ✓ Completed   demo    -                             3d
 $ ichor upgrade talos --follow --yes
-Upgrade Talos v1.14.3 → v1.14.5
+Upgrade Talos v1.14.3 → v1.14.9
 operation upgrade-talos-x7k2p · cluster demo
 … talos — InProgress · 0/3 nodes · upgrading talos-cp1
 … talos — InProgress · 1/3 nodes · upgrading talos-cp2

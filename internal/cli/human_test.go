@@ -106,15 +106,15 @@ func TestHumanBlockAlignsLabelsAndSkipsEmptyValues(t *testing.T) {
 	h, buf := plainHuman()
 	h.Block("initshow · ichor-system", kv{"Talos", testTalosVersion}, kv{labelKubernetes, humanK8s}, kv{"Unset", ""}, kv{"Endpoint", "10.0.0.1 (node)"})
 	h.Block("Empty", kv{"Nothing", ""})
-	h.Block("", kv{"cli", testSettingsVersion}, kv{"new installs", "Talos v1.14.5"})
+	h.Block("", kv{"cli", testSettingsVersion}, kv{"new installs", "Talos v1.14.9"})
 
 	want := "initshow · ichor-system\n" +
-		"  Talos        v1.14.5\n" +
+		"  Talos        v1.14.9\n" +
 		"  Kubernetes   v1.36.6\n" +
 		"  Endpoint     10.0.0.1 (node)\n" +
 		"\n" +
 		"cli          v0.1.0\n" +
-		"new installs Talos v1.14.5\n"
+		"new installs Talos v1.14.9\n"
 	wantText(t, buf.String(), want)
 }
 

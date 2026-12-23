@@ -33,7 +33,7 @@ import (
 
 const rotCPNode = "rot-cp1-node"
 
-// Talos v1.14.5 has no restart operation for the etcd service and does not
+// Talos v1.14.9 has no restart operation for the etcd service and does not
 // restart it on a configuration change, so each pass is followed by a rolling reboot of the control planes.
 var _ = Describe("TalosOperation ca-rotation etcd roll by reboot", func() {
 	It("reboots nothing while a member is unhealthy, and goes on by itself once it is healthy", func() {

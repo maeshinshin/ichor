@@ -53,7 +53,7 @@ type Set struct {
 var Pinned = Set{
 	Talos:           "v1.14.9",
 	VersionContract: "v1.14",
-	Kubernetes:      "v1.36.6",
+	Kubernetes:      "v1.36.8",
 	Cilium:          cilium.ChartVersion,
 }
 

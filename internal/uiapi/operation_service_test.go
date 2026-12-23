@@ -479,7 +479,7 @@ func TestPlanSaysWhyCreateWouldBeRefused(t *testing.T) {
 	}
 }
 
-const opOldK8s = "v1.35.4" // a minor below the release set (1.36.6), so the upgrade is a minor one
+const opOldK8s = "v1.35.4" // a minor below the release set (1.36.8), so the upgrade is a minor one
 
 func rebootPending(m *ichorv1alpha1.TalosMachine, paths ...string) *ichorv1alpha1.TalosMachine {
 	m.Status.RebootPaths = paths

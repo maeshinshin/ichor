@@ -171,7 +171,7 @@ type operator struct {
 // templates on the cluster's Kubernetes version (hostUsers from 1.33), and the hand-over renders on the
 // real cluster, so the bootstrap must render for the same version or the two differ. It is pkg/release's
 // Pinned.Kubernetes; release_test checks that the two agree.
-const RenderKubernetesVersion = "v1.36.6"
+const RenderKubernetesVersion = "v1.36.8"
 
 // valuesFor builds the Helm values for kubeProxy. Both modes share the
 // capabilities and cgroup settings Talos needs regardless of kube-proxy;

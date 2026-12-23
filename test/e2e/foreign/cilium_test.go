@@ -463,7 +463,7 @@ func TestA1Upgrade(t *testing.T) {
 	t.Logf("status.cni.detectedVersion before the upgrade: %s", clusterJSONPath(c, "{.status.cni.detectedVersion}"))
 	probeDiag(t, c, "before upgrade")
 	dropsBefore := ciliumDrops(c)
-	target := env("ICHOR_E2E_F_K8S_TARGET", "v1.36.6")
+	target := env("ICHOR_E2E_F_K8S_TARGET", "v1.36.8")
 	out, err := ichorCLI(t, c, "upgrade", "kubernetes", target, flagYes)
 	if err != nil {
 		t.Fatalf("upgrade kubernetes: %v\n%s", err, out)

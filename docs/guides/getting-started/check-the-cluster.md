@@ -17,7 +17,7 @@ kubectl get nodes
 $ ichor get cluster demo
 demo · ichor-system
   Talos        v1.14.9
-  Kubernetes   v1.36.6
+  Kubernetes   v1.36.8
   Cilium       1.20.6
   Endpoint     192.168.1.50 (node)
   Health       ✓ ready
@@ -36,7 +36,7 @@ fa70962a  control-plane  approved  ✓      192.168.1.50:50000  demo-cp         
 $ ichor version
 ichor        v{{version}}
 installed    v{{version}}
-new installs Talos v1.14.9 · Kubernetes v1.36.6 · Cilium 1.20.6 (contract v1.14)
+new installs Talos v1.14.9 · Kubernetes v1.36.8 · Cilium 1.20.6 (contract v1.14)
 ```
 
 `get cluster` prints versions, endpoint, health and the conditions; `describe cluster` adds the

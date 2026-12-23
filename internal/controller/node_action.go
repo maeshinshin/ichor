@@ -575,6 +575,10 @@ func (n *nodeRun) awaitShutdown(ctx context.Context) (ctrl.Result, error) {
 	}
 
 	if bootID != rec.BootID {
+		if err := endEvacuationOf(ctx, n.r.Client, n.r.Evacuator, n.talos, n.cluster, n.m); err != nil {
+			return n.wait(ctx, "ending the storage evacuation: "+err.Error())
+		}
+
 		return n.complete(ctx, "the node is back on a new boot")
 	}
 
@@ -918,9 +922,9 @@ func (r *TalosOperationReconciler) setDeleteGuard(ctx context.Context, m *ichorv
 // evacuation, so deleting the operation mid-drain cannot leave either behind.
 const nodeActionFinalizer = "ichor.maesh.dev/node-action"
 
-// nodeFinalizerStep adds the finalizer to a node reboot or shutdown and, once it is settled or deleted, undoes the
-// cordon and the storage evacuation (the same undo a rotation's abandon uses, caRun.uncordon), releases the cluster
-// lock and removes the finalizer. handled is true when the reconcile has nothing more to do.
+// nodeFinalizerStep adds the finalizer to a node reboot or shutdown and removes it once Completed. Deleted before
+// that, ShutDown included, it first undoes the cordon and the storage evacuation (the same undo a rotation's abandon
+// uses, caRun.uncordon) and releases the cluster lock. handled is true when the reconcile has nothing more to do.
 func (r *TalosOperationReconciler) nodeFinalizerStep(ctx context.Context, op *ichorv1alpha1.TalosOperation) (handled bool, err error) {
 	if op.Spec.Kind != ichorv1alpha1.TalosOperationKindNode || op.Spec.Node == nil ||
 		(op.Spec.Node.Action != ichorv1alpha1.NodeActionReboot && op.Spec.Node.Action != ichorv1alpha1.NodeActionShutdown) {
@@ -928,7 +932,8 @@ func (r *TalosOperationReconciler) nodeFinalizerStep(ctx context.Context, op *ic
 	}
 
 	deleting := !op.DeletionTimestamp.IsZero()
-	settled := op.Status.Phase == ichorv1alpha1.TalosOperationPhaseCompleted || op.Status.Phase == ichorv1alpha1.TalosOperationPhaseShutDown
+	// ShutDown is not settled: the evacuation is still pending while the node is off.
+	settled := op.Status.Phase == ichorv1alpha1.TalosOperationPhaseCompleted
 
 	switch {
 	case controllerutil.ContainsFinalizer(op, nodeActionFinalizer) && (deleting || settled):

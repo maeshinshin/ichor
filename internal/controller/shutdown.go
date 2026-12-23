@@ -579,9 +579,20 @@ func (r *TalosOperationReconciler) awaitPowerOn(
 			continue
 		}
 
+		back := rec.BootID == "" || id != rec.BootID
+
+		// Only a node shutdown evacuates storage; a failure here is retried before the machine counts as back.
+		if back && op.Spec.Kind == ichorv1alpha1.TalosOperationKindNode {
+			err = endEvacuationOf(ctx, r.Client, r.Evacuator, talos, cluster, m)
+		}
+
 		closeTalosClient(talos)
 
-		if rec.BootID == "" || id != rec.BootID {
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("ending the storage evacuation of %q: %w", m.Name, err)
+		}
+
+		if back {
 			rec.Phase = ichorv1alpha1.TalosOperationMachinePhaseCompleted
 		} else {
 			pending++

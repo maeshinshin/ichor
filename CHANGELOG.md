@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **A node shutdown reaches `ShutDown`.** `ichor shutdown node` powered the node off, but the operation stayed `InProgress` and paused after 20 minutes because the node's identity could no longer be read. A node that stops answering after the shutdown was asked for is now recorded as shut down; another machine answering at its address still is not.
+
 ## v0.4.2 (2026-12-23)
 
 A patch release of fixes to v0.4.1. No CRD field is added or removed.

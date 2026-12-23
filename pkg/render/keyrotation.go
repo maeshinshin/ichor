@@ -17,6 +17,7 @@ limitations under the License.
 package render
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -90,12 +91,17 @@ func (r *KeyRotation) inject(
 	return cfg, nil
 }
 
-// injectRotations applies what the rotations in progress add to the base configuration: the accepted CAs of a
-// CA rotation and the new keys of a key rotation. Either may be nil.
+// injectRotations applies what keeps old keys valid to the base configuration: the AES-CBC-only provider, the
+// accepted CAs of a CA rotation and the new keys of a key rotation. Either rotation may be nil.
 func injectRotations(
 	cfg coreconfig.Provider, accepted *acceptedCAs, keys *KeyRotation, bundle *secrets.Bundle, machineType machine.Type,
 ) (coreconfig.Provider, error) {
-	cfg, err := injectAcceptedCAs(cfg, accepted)
+	cfg, err := keepAESCBCReadable(cfg, bundle)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg, err = injectAcceptedCAs(cfg, accepted)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +167,33 @@ func (r *KeyRotation) injectSecretbox(cfg coreconfig.Provider, bundle *secrets.B
 
 	return container.PatchDocument(cfg, func(doc *k8s.KubeEtcdEncryptionConfigV1Alpha1) error {
 		return r.rotateProviders(doc.Config.Object, old)
+	})
+}
+
+// keepAESCBCReadable appends a secretbox provider holding the key of an AES-CBC-only bundle: before machinery v1.14.6
+// the key was rendered under secretbox, and kube-apiserver reads only by the provider that wrote.
+func keepAESCBCReadable(cfg coreconfig.Provider, bundle *secrets.Bundle) (coreconfig.Provider, error) {
+	secret := bundle.Secrets.AESCBCEncryptionSecret
+	// secretbox takes a 32-byte key only.
+	raw, err := base64.StdEncoding.DecodeString(secret)
+
+	if bundle.Secrets.SecretboxEncryptionSecret != "" || err != nil || len(raw) != 32 ||
+		!cfg.Has(k8s.KubeEtcdEncryptionConfig) {
+		return cfg, nil
+	}
+
+	return container.PatchDocument(cfg, func(doc *k8s.KubeEtcdEncryptionConfigV1Alpha1) error {
+		resources, _ := doc.Config.Object["resources"].([]any)
+		if len(resources) == 0 {
+			return errors.New("render: the etcd encryption configuration has no resources entry")
+		}
+
+		entry, _ := resources[0].(map[string]any)
+		providers, _ := entry["providers"].([]any)
+		key := map[string]any{"name": "key1", "secret": secret}
+		entry["providers"] = append(providers, map[string]any{"secretbox": map[string]any{"keys": []any{key}}})
+
+		return nil
 	})
 }
 

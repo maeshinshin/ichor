@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.4.3 (2026-12-24)
+
+A patch release: newer install defaults and fixes to v0.4.2. No CRD field is added or removed.
 
 ### Install defaults
 

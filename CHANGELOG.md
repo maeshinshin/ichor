@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **A finished shutdown no longer says the node is off.** After the node was powered on again, the completed operation still showed the message that it is shut down and stays off.
+
 ## v0.4.3 (2026-12-24)
 
 A patch release: newer install defaults and fixes to v0.4.2. No CRD field is added or removed.

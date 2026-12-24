@@ -554,8 +554,15 @@ var _ = Describe("TalosOperation node actions", func() {
 			got = f.reconcile(op)
 			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseShutDown), "still off")
 
+			// What an automatic retry leaves behind must not outlive the operation either.
+			got.Status.Message = "retrying"
+			Expect(k8sClient.Status().Update(ctx, got)).To(Succeed())
+
 			f.fake(hostW1).bootIDErr, f.fake(hostW1).bootID = nil, testBootIDAfter
-			Expect(f.reconcile(op).Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseCompleted))
+			got = f.reconcile(op)
+			Expect(got.Status.Phase).To(Equal(ichorv1alpha1.TalosOperationPhaseCompleted))
+			Expect(got.Status.Node.Message).To(Equal("the node was shut down and is back"))
+			Expect(got.Status.Message).To(BeEmpty())
 			Expect(f.fake(hostW1).shutdownCalls).To(HaveLen(1))
 		})
 

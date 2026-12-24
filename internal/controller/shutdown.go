@@ -605,6 +605,11 @@ func (r *TalosOperationReconciler) awaitPowerOn(
 			fmt.Sprintf("%d of %d node(s) still to come back", pending, len(op.Status.Machines)))
 	}
 
+	// Only a node shutdown has status.node; without this it would still say the node is off.
+	if op.Status.Node != nil {
+		op.Status.Node.Message = "the node was shut down and is back"
+	}
+
 	return ctrl.Result{}, r.shutdownStatus(ctx, op, ichorv1alpha1.TalosOperationPhaseCompleted,
 		reasonShutdownReturned, "every node is back; the cluster accepts disruptive operations again")
 }
@@ -619,6 +624,11 @@ func (r *TalosOperationReconciler) shutdownStatus(
 	}
 
 	op.Status.Phase = phase
+	// As in setPhase: status.message says what an InProgress operation is doing now.
+	if phase != ichorv1alpha1.TalosOperationPhaseInProgress {
+		op.Status.Message = ""
+	}
+
 	apimeta.SetStatusCondition(&op.Status.Conditions, metav1.Condition{
 		Type: conditionShutdown, Status: status, Reason: reason, Message: message,
 	})

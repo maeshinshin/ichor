@@ -24,6 +24,32 @@ Since v0.4.2, Talos moved from v1.14.5, Kubernetes from v1.36.6 and Cilium from 
 - **Secrets stay readable on a cluster with only an AES-CBC etcd encryption key** (created before Talos 1.3 or migrated from kubeadm, on version contract v1.14). The rendered configuration listed the key under the `secretbox` provider. It now writes with `aescbc`, the provider the key belongs to (fixed in Talos v1.14.6), and also lists it under `secretbox`, so Secrets written before the change stay readable. The change needs a config rollout; while one is under way, a control plane not yet rebooted cannot read a Secret that a rebooted one wrote.
 - **A node shutdown reaches `ShutDown`.** `ichor shutdown node` powered the node off, but the operation stayed `InProgress` and paused after 20 minutes because the node's identity could no longer be read. A node that stops answering after the shutdown was asked for is now recorded as shut down; another machine answering at its address still is not. A storage evacuation the shutdown started is ended when the node is back, or when the operation is deleted while the node is off.
 
+## v0.4.3 (2026-12-24)
+
+A patch release: newer install defaults and fixes to v0.4.2. No CRD field is added or removed.
+
+### Install defaults
+
+A first install (`ichor init`) uses this release set:
+
+| Component | Version |
+|---|---|
+| Talos | v1.14.9 (version contract v1.14) |
+| Kubernetes | v1.36.8 |
+| Cilium | 1.20.6 (chart embedded in the CLI) |
+
+Since v0.4.2, Talos moved from v1.14.5, Kubernetes from v1.36.6 and Cilium from 1.20.5; no running cluster's Talos, Kubernetes or Cilium version moves.
+
+- `ichor init` needs a machine booted from Talos v1.14.9 or newer.
+- Since Talos v1.14.9 the CRI, and so the kubelet and every pod, starts only after the TPM is locked, on machines without a TPM too. A volume that never becomes ready, for example one whose disk selector matches no disk, keeps the kubelet from starting ([Talos v1.14.9](https://github.com/siderolabs/talos/releases/tag/v1.14.9)).
+- Kubernetes v1.36.8 updates `golang.org/x/net` and `golang.org/x/text` to address CVE-2026-78663 and related vulnerabilities ([changelog](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.36.md#v1368)).
+- Kubernetes v1.36.7, included, has an urgent upgrade note for pods with `hostUsers: false`: the kubelet refuses to start if the subordinate ID range of the `kubelet` user ends at or past 4294967295, or if a pod on the node still holds that range ([changelog](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.36.md#v1367)).
+
+### Fixes
+
+- **Secrets stay readable on a cluster with only an AES-CBC etcd encryption key** (created before Talos 1.3 or migrated from kubeadm, on version contract v1.14). The rendered configuration listed the key under the `secretbox` provider. It now writes with `aescbc`, the provider the key belongs to (fixed in Talos v1.14.6), and also lists it under `secretbox`, so Secrets written before the change stay readable. The change needs a config rollout; while one is under way, a control plane not yet rebooted cannot read a Secret that a rebooted one wrote.
+- **A node shutdown reaches `ShutDown`.** `ichor shutdown node` powered the node off, but the operation stayed `InProgress` and paused after 20 minutes because the node's identity could no longer be read. A node that stops answering after the shutdown was asked for is now recorded as shut down; another machine answering at its address still is not. A storage evacuation the shutdown started is ended when the node is back, or when the operation is deleted while the node is off.
+
 ## v0.4.2 (2026-12-23)
 
 A patch release of fixes to v0.4.1. No CRD field is added or removed.

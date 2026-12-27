@@ -252,17 +252,17 @@ var _ = Describe("UIEgress", Ordered, func() {
 		Entry("a cluster-local Service, on no port", ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://idp.auth.svc:5556"},
 			[]string{`{"toServices":[{"k8sService":{"namespace":"auth","serviceName":"idp"}}]}`}),
 		Entry("address in place of the issuer's host", ichorv1alpha1.TalosClusterUpstreamIssuer{
-			IssuerURL: "https://login.example.com", Address: "proxy.auth.svc.cluster.local:9443",
+			IssuerURL: upstreamIssuer, Address: "proxy.auth.svc.cluster.local:9443",
 		}, []string{`{"toServices":[{"k8sService":{"namespace":"auth","serviceName":"proxy"}}]}`}),
 		Entry("every additional host, with its port", ichorv1alpha1.TalosClusterUpstreamIssuer{
-			IssuerURL: "https://login.example.com", AdditionalHosts: []string{"token.example.com", "keys.example.com:8443"},
+			IssuerURL: upstreamIssuer, AdditionalHosts: []string{"token.example.com", "keys.example.com:8443"},
 		}, []string{fqdn("login.example.com", "443"), fqdn("token.example.com", "443"), fqdn("keys.example.com", "8443")}),
 	)
 
 	It("joins the flag's issuer and every upstream, once each and in a stable order", func() {
-		setIssuer("https://login.example.com")
+		setIssuer(upstreamIssuer)
 		upstreamCluster("one", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{
-			IssuerURL: "https://login.example.com", AdditionalHosts: []string{"token.example.com"},
+			IssuerURL: upstreamIssuer, AdditionalHosts: []string{"token.example.com"},
 		})
 		upstreamCluster("two", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{
 			IssuerURL: "https://token.example.com", AdditionalHosts: []string{"login.example.com:443"},
@@ -279,7 +279,7 @@ var _ = Describe("UIEgress", Ordered, func() {
 		upstreamCluster("off", false, &ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://off.example.com"})
 		Expect(rulesWritten()).To(BeNil())
 
-		on := upstreamCluster("on", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://login.example.com"})
+		on := upstreamCluster("on", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: upstreamIssuer})
 		Expect(rulesWritten()).To(ConsistOf(fqdn("login.example.com", "443")))
 
 		on.Spec.Authentication.Ichor.Upstream = nil

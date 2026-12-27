@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"context"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -28,6 +29,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/config"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/internal/oidctrust"
@@ -36,7 +39,9 @@ import (
 const (
 	itNamespace = "ichor-oidc-it"
 	itService   = "ichor-ui-service"
-	itHash      = `{"v":1,"hash":"$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA","notBefore":"2026-01-01T00:00:00Z","mustChange":false}`
+
+	upstreamIssuer = "https://login.example.com"
+	itHash         = `{"v":1,"hash":"$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA","notBefore":"2026-01-01T00:00:00Z","mustChange":false}`
 )
 
 var _ = Describe("IssuerTrustReconciler", func() {
@@ -308,5 +313,97 @@ var _ = Describe("IssuerTrustReconciler", func() {
 		Expect(creds.Data).NotTo(HaveKey("junk"))
 		Expect(creds.Data).To(HaveKey("alice"))
 		Expect(creds.Data).To(HaveKey("carol"))
+	})
+
+	It("marks a linked user Ready without a password only while an upstream names the link's issuer", func() {
+		mk := func(name, linkIssuer string, disabled bool) {
+			Expect(k8sClient.Create(ctx, &ichorv1alpha1.IchorUser{
+				Namespace: itNamespace, Name: name,
+				Spec: ichorv1alpha1.IchorUserSpec{
+					Disabled: disabled, Upstream: &ichorv1alpha1.IchorUserUpstream{IssuerURL: linkIssuer, Subject: name},
+				},
+			})).To(Succeed())
+		}
+		mk("linked", upstreamIssuer, false)
+		mk("elsewhere", "https://other.example.com", false)
+		mk("linked-off", upstreamIssuer, true)
+
+		cluster := upstreamTalosCluster(itNamespace, "self", true,
+			&ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: upstreamIssuer})
+		Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, cluster))).To(Succeed()) })
+
+		cond := func(name, typ string) *metav1.Condition {
+			var u ichorv1alpha1.IchorUser
+			get(name, &u)
+
+			return apimeta.FindStatusCondition(u.Status.Conditions, typ)
+		}
+
+		reconcile()
+
+		Expect(cond("linked", "Ready")).To(HaveField("Status", metav1.ConditionTrue))
+		Expect(cond("linked", "Ready")).To(HaveField("Reason", "Linked"))
+		Expect(cond("linked", "PasswordSet")).To(HaveField("Status", metav1.ConditionFalse))
+		Expect(cond("elsewhere", "Ready")).To(HaveField("Reason", "NoPassword"))
+		Expect(cond("elsewhere", "Ready")).To(HaveField("Message", ContainSubstring("https://other.example.com")))
+		Expect(cond("linked-off", "Ready")).To(HaveField("Reason", "Disabled"))
+
+		cluster.Spec.Authentication.Ichor.Upstream = nil
+		Expect(k8sClient.Update(ctx, cluster)).To(Succeed())
+		reconcile()
+
+		Expect(cond("linked", "Ready")).To(HaveField("Status", metav1.ConditionFalse))
+		Expect(cond("linked", "Ready")).To(HaveField("Reason", "NoPassword"))
+	})
+
+	It("is woken by a change of a TalosCluster", func() {
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme: k8sClient.Scheme(), Metrics: metricsserver.Options{BindAddress: "0"},
+			Controller: config.Controller{SkipNameValidation: new(true)},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		r.Client, r.APIReader = mgr.GetClient(), mgr.GetAPIReader()
+		Expect(r.SetupWithManager(mgr)).To(Succeed())
+
+		mgrCtx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+
+		go func() {
+			defer GinkgoRecover()
+			defer close(done)
+
+			Expect(mgr.Start(mgrCtx)).To(Succeed())
+		}()
+
+		DeferCleanup(func() {
+			stop()
+			<-done
+		})
+
+		Expect(k8sClient.Create(ctx, &ichorv1alpha1.IchorUser{
+			Namespace: itNamespace, Name: "woken",
+			Spec: ichorv1alpha1.IchorUserSpec{Upstream: &ichorv1alpha1.IchorUserUpstream{IssuerURL: upstreamIssuer, Subject: "a"}},
+		})).To(Succeed())
+
+		reason := func() string {
+			var u ichorv1alpha1.IchorUser
+			get("woken", &u)
+
+			if c := apimeta.FindStatusCondition(u.Status.Conditions, "Ready"); c != nil {
+				return c.Reason
+			}
+
+			return ""
+		}
+
+		Eventually(reason, "20s", "200ms").Should(Equal("NoPassword"))
+
+		cluster := upstreamTalosCluster(itNamespace, "self", true,
+			&ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: upstreamIssuer})
+		Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, cluster))).To(Succeed()) })
+
+		Eventually(reason, "20s", "200ms").Should(Equal("Linked"))
 	})
 })

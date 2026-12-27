@@ -73,6 +73,8 @@ const (
 	managedByLabel   = "app.kubernetes.io/managed-by"
 	managedByValue   = "ichor-controller"
 	credentialsShape = "$argon2id$"
+
+	reasonNoPassword = "NoPassword"
 )
 
 var issuerCertExpiry = prometheus.NewGaugeVec(prometheus.GaugeOpts{
@@ -131,6 +133,7 @@ type IssuerTrustReconciler struct {
 
 // +kubebuilder:rbac:groups=ichor.maesh.dev,resources=ichorusers,verbs=get;list;watch
 // +kubebuilder:rbac:groups=ichor.maesh.dev,resources=ichorusers/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=ichor.maesh.dev,resources=talosclusters,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",namespace=ichor-system,resources=configmaps,verbs=create
 // +kubebuilder:rbac:groups="",namespace=ichor-system,resources=configmaps,resourceNames=ichor-oidc-trust;ichor-ui-ca,verbs=get;update;patch
 // +kubebuilder:rbac:groups="",namespace=ichor-system,resources=services,verbs=get;list;watch
@@ -521,8 +524,21 @@ func (r *IssuerTrustReconciler) reconcileUsers(ctx context.Context, now time.Tim
 		return fmt.Errorf("listing IchorUsers: %w", err)
 	}
 
+	var clusters ichorv1alpha1.TalosClusterList
+	if err := r.List(ctx, &clusters, client.InNamespace(r.Namespace)); err != nil {
+		return fmt.Errorf("listing TalosClusters: %w", err)
+	}
+
+	upstreams := map[string]bool{}
+
+	for i := range clusters.Items {
+		if up := upstreamOf(&clusters.Items[i]); up != nil {
+			upstreams[up.IssuerURL] = true
+		}
+	}
+
 	for i := range users.Items {
-		if err := r.setUserStatus(ctx, &users.Items[i], creds.Data[users.Items[i].Name]); err != nil {
+		if err := r.setUserStatus(ctx, &users.Items[i], creds.Data[users.Items[i].Name], upstreams); err != nil {
 			return err
 		}
 	}
@@ -530,9 +546,12 @@ func (r *IssuerTrustReconciler) reconcileUsers(ctx context.Context, now time.Tim
 	return r.collectOrphans(ctx, now, &creds)
 }
 
-func (r *IssuerTrustReconciler) setUserStatus(ctx context.Context, u *ichorv1alpha1.IchorUser, entry []byte) error {
+// setUserStatus writes PasswordSet and Ready; upstreams are the issuers of the configured upstream providers.
+func (r *IssuerTrustReconciler) setUserStatus(
+	ctx context.Context, u *ichorv1alpha1.IchorUser, entry []byte, upstreams map[string]bool,
+) error {
 	pw := metav1.Condition{
-		Type: ichorv1alpha1.IchorUserConditionPasswordSet, Status: metav1.ConditionFalse, Reason: "NoPassword",
+		Type: ichorv1alpha1.IchorUserConditionPasswordSet, Status: metav1.ConditionFalse, Reason: reasonNoPassword,
 		Message: "no password is set; an admin has to set one before this user can sign in",
 	}
 
@@ -545,11 +564,18 @@ func (r *IssuerTrustReconciler) setUserStatus(ctx context.Context, u *ichorv1alp
 		Message: "the user can sign in",
 	}
 
-	switch {
+	switch link := u.Spec.Upstream; {
 	case u.Spec.Disabled:
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Disabled", "spec.disabled is true"
-	case pw.Status != metav1.ConditionTrue:
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "NoPassword", pw.Message
+	case pw.Status == metav1.ConditionTrue:
+	case link == nil:
+		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonNoPassword, pw.Message
+	case upstreams[link.IssuerURL]:
+		ready.Reason, ready.Message = "Linked", "the user can sign in with the upstream provider"
+	default:
+		ready.Status, ready.Reason = metav1.ConditionFalse, reasonNoPassword
+		ready.Message = fmt.Sprintf("no password is set, and no TalosCluster's spec.authentication.ichor.upstream "+
+			"names the issuer %s of spec.upstream", link.IssuerURL)
 	}
 
 	base := u.DeepCopy()
@@ -685,5 +711,7 @@ func (r *IssuerTrustReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&corev1.ConfigMap{}, one, builder.WithPredicates(named)).
 		Watches(&corev1.Service{}, one, builder.WithPredicates(named)).
 		Watches(&ichorv1alpha1.IchorUser{}, one).
+		// A spec change only: whether a link's issuer is the configured one is in no status.
+		Watches(&ichorv1alpha1.TalosCluster{}, one, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Complete(quietExpected(r, "issuertrust"))
 }

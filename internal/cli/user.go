@@ -69,6 +69,8 @@ type userFlags struct {
 	passwordStdin bool
 	generate      bool
 	bootstrap     bool
+
+	upstreamSubject string
 }
 
 var userOpts userFlags
@@ -103,6 +105,8 @@ func init() {
 	editUserCmd.Flags().StringVar(&userOpts.email, "email", "", "new e-mail address")
 	editUserCmd.Flags().StringSliceVar(&userOpts.roles, "role", nil, "replace the roles with these; repeatable")
 	editUserCmd.Flags().BoolVar(&userOpts.disabled, "disabled", false, "disable (true) or enable (false) the user")
+	editUserCmd.Flags().StringVar(&userOpts.upstreamSubject, "upstream-subject", "",
+		"link the user to this account (sub) of the configured upstream OIDC provider; empty removes the link")
 
 	addPasswordFlags(userSetPasswordCmd)
 
@@ -216,7 +220,7 @@ func runUserCreate(ctx context.Context, u ichorv1alpha1connect.UserServiceClient
 
 var editUserCmd = &cobra.Command{
 	Use:   useUserName,
-	Short: "Change a user's display name, e-mail, roles or disabled flag (only the flags you pass)",
+	Short: "Change a user's display name, e-mail, roles, disabled flag or upstream link (only the flags you pass)",
 	Example: `  ichor edit user alice --role admin
   ichor edit user alice --disabled=true`,
 	Args: cobra.ExactArgs(1),
@@ -254,13 +258,28 @@ func runUserUpdate(ctx context.Context, u ichorv1alpha1connect.UserServiceClient
 		req.Disabled, changed = userOpts.disabled, true
 	}
 
+	if fl.Changed("upstream-subject") {
+		// An older ichor-ui knows no link: it answers a removal the same as a user who has none.
+		if userOpts.upstreamSubject == "" && cur.Msg.GetUser().GetUpstreamSubject() == "" {
+			return fmt.Errorf("ichor-ui shows no linked account for %s: there is none, or ichor-ui is older and cannot say "+
+				"(check spec.upstream of the IchorUser)", name)
+		}
+
+		req.UpstreamSubject, changed = &userOpts.upstreamSubject, true
+	}
+
 	if !changed {
-		return errors.New("nothing to change: pass --display-name, --email, --role or --disabled")
+		return errors.New("nothing to change: pass --display-name, --email, --role, --disabled or --upstream-subject")
 	}
 
 	resp, err := u.UpdateUser(ctx, connect.NewRequest(req))
 	if err != nil {
 		return err
+	}
+
+	if req.UpstreamSubject != nil && resp.Msg.GetUser().GetUpstreamSubject() != req.GetUpstreamSubject() {
+		return fmt.Errorf("ichor-ui did not change the linked account of %s (it is older than this CLI: upgrade Ichor); "+
+			"the other changes were made", name)
 	}
 
 	return printAPI(cmd.OutOrStdout(), resp.Msg, func(h *human, _ *pb.UpdateUserResponse) error {

@@ -24,11 +24,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
+	"k8s.io/client-go/tools/clientcmd"
 
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
 )
@@ -57,7 +59,8 @@ var createKubeconfigCmd = &cobra.Command{
 	Long: `Asks ichor-ui for a kubeconfig for the signed-in user and writes it (mode 0600).
 The file has the API server address, the cluster CA certificate and an exec
 block that runs ` + "`ichor auth token`" + `; there is nothing secret in it. With --ca-file the
-exec block carries the same --ca-file so kubectl trusts the issuer's private CA.`,
+exec block carries the same --ca-file so kubectl trusts the issuer's private CA,
+and with --connect-to and --tls-server-name it carries those too.`,
 	Example: `  ichor create kubeconfig --issuer https://ichor.example.com
   ichor create kubeconfig --issuer https://ichor.example.com --out - | kubectl --kubeconfig /dev/stdin get nodes`,
 	Args: cobra.NoArgs,
@@ -67,7 +70,7 @@ exec block carries the same --ca-file so kubectl trusts the issuer's private CA.
 			return err
 		}
 
-		return runAuthKubeconfig(cmd.Context(), sess, authKubeconfigOut, authOpts.caFile, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		return runAuthKubeconfig(cmd.Context(), sess, authKubeconfigOut, authOpts.caFile, authOpts.connectTo, authOpts.tlsServerName, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	},
 }
 
@@ -112,7 +115,7 @@ func runAuthStatus(ctx context.Context, sess *uiSession, out io.Writer) error {
 	return nil
 }
 
-func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile string, stdout, stderr io.Writer) error {
+func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile, connectTo, serverName string, stdout, stderr io.Writer) error {
 	if caFile != "" {
 		abs, err := filepath.Abs(caFile)
 		if err != nil {
@@ -122,12 +125,18 @@ func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile str
 		caFile = abs
 	}
 
-	resp, err := sess.Users.GetMyKubeconfig(ctx, connect.NewRequest(&pb.GetMyKubeconfigRequest{CaFile: caFile}))
+	resp, err := sess.Users.GetMyKubeconfig(ctx, connect.NewRequest(&pb.GetMyKubeconfigRequest{
+		CaFile: caFile, ConnectTo: connectTo, TlsServerName: serverName,
+	}))
 	if err != nil {
 		return err
 	}
 
 	raw := []byte(resp.Msg.GetKubeconfig())
+
+	if err := checkExecFlags(raw, map[string]string{"--connect-to": connectTo, "--tls-server-name": serverName}); err != nil {
+		return err
+	}
 
 	if outPath == "-" {
 		_, err = stdout.Write(raw)
@@ -150,6 +159,38 @@ func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile str
 	}
 
 	_, _ = fmt.Fprintf(stderr, "Wrote %s (mode 0600). Use it with: KUBECONFIG=%s kubectl get nodes\n", outPath, outPath)
+
+	return nil
+}
+
+// checkExecFlags fails when the kubeconfig's exec block lacks one of the flags that were asked for: an older
+// ichor-ui does not know them, and the file would dial the issuer URL.
+func checkExecFlags(kubeconfig []byte, want map[string]string) error {
+	cfg, err := clientcmd.Load(kubeconfig)
+	if err != nil {
+		return fmt.Errorf("reading the kubeconfig ichor-ui sent: %w", err)
+	}
+
+	for flag, value := range want {
+		if value == "" {
+			continue
+		}
+
+		found := false
+
+		for _, a := range cfg.AuthInfos {
+			if a.Exec == nil {
+				continue
+			}
+
+			i := slices.Index(a.Exec.Args, flag)
+			found = found || (i >= 0 && i+1 < len(a.Exec.Args) && a.Exec.Args[i+1] == value)
+		}
+
+		if !found {
+			return fmt.Errorf("ichor-ui did not put %s into the kubeconfig (it is older than this CLI: upgrade Ichor); nothing was written", flag)
+		}
+	}
 
 	return nil
 }

@@ -55,7 +55,11 @@ const (
 type fakeUserService struct {
 	ichorv1alpha1connect.UnimplementedUserServiceHandler
 
-	auth     string
+	auth string
+
+	// linkKept is an ichor-ui that knows the upstream fields; kubeArgs are the exec args it writes.
+	linkKept bool
+	kubeArgs []string
 	created  *pb.CreateUserRequest
 	updated  *pb.UpdateUserRequest
 	setPw    *pb.SetPasswordRequest
@@ -76,7 +80,12 @@ func (f *fakeUserService) GetUser(context.Context, *connect.Request[pb.GetUserRe
 func (f *fakeUserService) UpdateUser(_ context.Context, r *connect.Request[pb.UpdateUserRequest]) (*connect.Response[pb.UpdateUserResponse], error) {
 	f.updated = r.Msg
 
-	return connect.NewResponse(&pb.UpdateUserResponse{User: &pb.User{Name: r.Msg.GetName()}}), nil
+	u := &pb.User{Name: r.Msg.GetName()}
+	if f.linkKept {
+		u.UpstreamSubject = r.Msg.GetUpstreamSubject()
+	}
+
+	return connect.NewResponse(&pb.UpdateUserResponse{User: u}), nil
 }
 
 func (f *fakeUserService) SetPassword(_ context.Context, r *connect.Request[pb.SetPasswordRequest]) (*connect.Response[pb.SetPasswordResponse], error) {
@@ -91,7 +100,13 @@ func (f *fakeUserService) SetPassword(_ context.Context, r *connect.Request[pb.S
 func (f *fakeUserService) GetMyKubeconfig(_ context.Context, r *connect.Request[pb.GetMyKubeconfigRequest]) (*connect.Response[pb.GetMyKubeconfigResponse], error) {
 	f.kubecfg = r.Msg
 
-	return connect.NewResponse(&pb.GetMyKubeconfigResponse{Kubeconfig: "apiVersion: v1\nkind: Config\n", Filename: "ichor-c1.kubeconfig"}), nil
+	kc := "apiVersion: v1\nkind: Config\n"
+	if f.kubeArgs != nil {
+		kc += "users:\n- name: u\n  user:\n    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: ichor\n      args: [" +
+			strings.Join(f.kubeArgs, ", ") + "]\n"
+	}
+
+	return connect.NewResponse(&pb.GetMyKubeconfigResponse{Kubeconfig: kc, Filename: "ichor-c1.kubeconfig"}), nil
 }
 
 func (f *fakeUserService) WhoAmI(context.Context, *connect.Request[pb.WhoAmIRequest]) (*connect.Response[pb.WhoAmIResponse], error) {
@@ -283,7 +298,7 @@ func TestAuthKubeconfigWrites0600AndPassesCAFile(t *testing.T) {
 	out := filepath.Join(dir, "kc.yaml")
 
 	var stdout, stderr bytes.Buffer
-	if err := runAuthKubeconfig(context.Background(), sess, out, "ca.pem", &stdout, &stderr); err != nil {
+	if err := runAuthKubeconfig(context.Background(), sess, out, "ca.pem", "", "", &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 
@@ -296,11 +311,11 @@ func TestAuthKubeconfigWrites0600AndPassesCAFile(t *testing.T) {
 		t.Errorf("ca_file sent = %q, want an absolute path", f.kubecfg.GetCaFile())
 	}
 
-	if err := runAuthKubeconfig(context.Background(), sess, out, "", &stdout, &stderr); err == nil {
+	if err := runAuthKubeconfig(context.Background(), sess, out, "", "", "", &stdout, &stderr); err == nil {
 		t.Error("overwriting an existing file should be refused")
 	}
 
-	if err := runAuthKubeconfig(context.Background(), sess, "-", "", &stdout, &stderr); err != nil || !strings.Contains(stdout.String(), "kind: Config") {
+	if err := runAuthKubeconfig(context.Background(), sess, "-", "", "", "", &stdout, &stderr); err != nil || !strings.Contains(stdout.String(), "kind: Config") {
 		t.Errorf("stdout mode: %v %q", err, stdout.String())
 	}
 

@@ -18,6 +18,7 @@ package cli
 
 import (
 	"io"
+	"slices"
 	"strings"
 
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
@@ -38,7 +39,9 @@ func userState(u *pb.User) string {
 	switch {
 	case u.GetDisabled():
 		return userDisabled
-	case !u.GetPasswordSet():
+	case !u.GetPasswordSet() && !slices.ContainsFunc(u.GetConditions(), func(c *pb.Condition) bool {
+		return c.GetType() == conditionReady && c.GetStatus() == condTrue // linked to an upstream account
+	}):
 		return userNoPassword
 	default:
 		return userActive
@@ -65,8 +68,14 @@ func renderUserList(h *human, resp *pb.ListUsersResponse) error {
 
 func renderUserGet(h *human, resp *pb.GetUserResponse) error {
 	u := resp.GetUser()
+	link := ""
+	if u.GetUpstreamSubject() != "" {
+		link = u.GetUpstreamSubject() + " at " + u.GetUpstreamIssuer()
+	}
+
 	h.Block(u.GetName(), kv{"Display name", u.GetDisplayName()}, kv{"E-mail", u.GetEmail()}, kv{"Roles", strings.Join(u.GetRoles(), ", ")},
-		kv{"State", userState(u)}, kv{labelCreated, agoOrEmpty(u.GetCreatedAt())})
+		kv{"State", userState(u)}, kv{labelCreated, agoOrEmpty(u.GetCreatedAt())},
+		kv{"Upstream", link})
 	h.Conditions("Conditions", conditionsOf(u.GetConditions()))
 
 	return h.Err()

@@ -22,7 +22,8 @@ In this order, or jump to the one you need.
 3. [Expose ichor-ui over https](users-and-login/expose-ichor-ui.md): the certificate, and recipes for an Ingress, a Gateway or a load balancer.
 4. [Create users and roles](users-and-login/create-users.md): the built-in roles and the `ichor user` commands.
 5. [Sign in and get a kubeconfig](users-and-login/sign-in.md): the CLI login, the kubeconfig and a read-only talosconfig.
-6. [Disable a user and the override](users-and-login/disable-and-override.md): ending access, and the credential that works without login.
+6. [Sign in with your own provider](users-and-login/sign-in-with-your-provider.md): an external OpenID Connect provider for the sign-in.
+7. [Disable a user and the override](users-and-login/disable-and-override.md): ending access, and the credential that works without login.
 
 ## Client addresses behind a load balancer
 

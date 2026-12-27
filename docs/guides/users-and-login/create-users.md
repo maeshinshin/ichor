@@ -60,7 +60,9 @@ $ ichor create user bob --role viewer --generate
 ! Password for bob (shown once, stored nowhere; they must change it at the first sign-in): Zq3x...
 ```
 
-`STATE` is `active`, `no password` (nobody can sign in yet) or `disabled`.
+`STATE` is `active`, `no password` or `disabled`. With `no password`, nobody can
+sign in yet, unless the user is [linked to a provider
+account](sign-in-with-your-provider.md).
 
 `create` and `set-password` read the password from a no-echo prompt (asked
 twice), the first line of stdin with `--password-stdin`, or `--generate`, which

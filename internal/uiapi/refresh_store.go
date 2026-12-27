@@ -42,9 +42,10 @@ var _ oidcissuer.RefreshStore = (*IssuerBackend)(nil)
 // refreshWriteAttempts bounds the optimistic-lock retries of one rotation.
 const refreshWriteAttempts = 6
 
-// Start implements oidcissuer.RefreshStore.
+// Start implements oidcissuer.RefreshStore. A user with no password has no entry until the first session,
+// which creates it with an empty hash.
 func (b *IssuerBackend) Start(ctx context.Context, user, family, jti string, exp time.Time) error {
-	return b.updateCredential(ctx, user, func(c *ichorauth.Credential, now time.Time) error {
+	return b.updateCredential(ctx, user, true, func(c *ichorauth.Credential, now time.Time) error {
 		maps.DeleteFunc(c.Families, func(_ string, f ichorauth.RefreshFamily) bool { return f.Exp <= now.Unix() })
 
 		if c.Families == nil {
@@ -69,7 +70,7 @@ func (b *IssuerBackend) Start(ctx context.Context, user, family, jti string, exp
 // Rotate implements oidcissuer.RefreshStore. A reused token deletes its family
 // and the deletion is stored before the error is returned.
 func (b *IssuerBackend) Rotate(ctx context.Context, user, family, oldJTI, newJTI string) error {
-	return b.updateCredential(ctx, user, func(c *ichorauth.Credential, now time.Time) error {
+	return b.updateCredential(ctx, user, false, func(c *ichorauth.Credential, now time.Time) error {
 		f, ok := c.Families[family]
 		if !ok || f.Exp <= now.Unix() {
 			delete(c.Families, family)
@@ -94,7 +95,7 @@ func (b *IssuerBackend) Rotate(ctx context.Context, user, family, oldJTI, newJTI
 // Revoke implements oidcissuer.RefreshStore: sign-out (RFC 7009) deletes the family. A family or user
 // entry that is already gone is success.
 func (b *IssuerBackend) Revoke(ctx context.Context, user, family string) error {
-	err := b.updateCredential(ctx, user, func(c *ichorauth.Credential, _ time.Time) error {
+	err := b.updateCredential(ctx, user, false, func(c *ichorauth.Credential, _ time.Time) error {
 		delete(c.Families, family)
 
 		return nil
@@ -108,8 +109,8 @@ func (b *IssuerBackend) Revoke(ctx context.Context, user, family string) error {
 
 // updateCredential applies fn to the user's entry and stores the result with an
 // optimistic lock, retrying on a concurrent write. fn's error is returned after
-// the entry was stored.
-func (b *IssuerBackend) updateCredential(ctx context.Context, user string, fn func(*ichorauth.Credential, time.Time) error) error {
+// the entry was stored. create makes the entry when the user has none; an unreadable one stays an error.
+func (b *IssuerBackend) updateCredential(ctx context.Context, user string, create bool, fn func(*ichorauth.Credential, time.Time) error) error {
 	if b.Writer == nil {
 		return errors.New("refresh tokens cannot be rotated: no writer")
 	}
@@ -126,6 +127,10 @@ func (b *IssuerBackend) updateCredential(ctx context.Context, user string, fn fu
 		}
 
 		cred, err := ichorauth.ParseCredential(sec.Data[user])
+		if _, has := sec.Data[user]; !has && create {
+			cred, err = ichorauth.Credential{Version: ichorauth.CredentialVersion}, nil
+		}
+
 		if err != nil {
 			return oidcissuer.ErrRefreshReused // no entry: the user has no valid session
 		}
@@ -138,6 +143,10 @@ func (b *IssuerBackend) updateCredential(ctx context.Context, user string, fn fu
 		}
 
 		updated := sec.DeepCopy()
+		if updated.Data == nil {
+			updated.Data = map[string][]byte{}
+		}
+
 		updated.Data[user] = raw
 
 		err = b.Writer.Patch(ctx, updated, client.MergeFromWithOptions(sec, client.MergeFromWithOptimisticLock{}))

@@ -70,6 +70,9 @@ func (b *IssuerBackend) LookupUser(ctx context.Context, name string) (oidcissuer
 	}
 
 	out := oidcissuer.User{Name: u.Name, Roles: u.Spec.Roles, Disabled: u.Spec.Disabled}
+	if up := u.Spec.Upstream; up != nil {
+		out.Upstream = &oidcissuer.UpstreamLink{Issuer: up.IssuerURL, Subject: up.Subject}
+	}
 
 	sec, err := b.credentials(ctx)
 	if err != nil {

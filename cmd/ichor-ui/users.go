@@ -147,12 +147,13 @@ func (v localVerifier) Verify(ctx context.Context, raw string) (uiapi.TokenInfo,
 	// go-oidc has no field for auth_time (the sign-in). Absent means zero, which the forced change refuses.
 	var c struct {
 		AuthTime int64 `json:"auth_time"`
+		Upstream bool  `json:"ichor_upstream"`
 	}
 	if err := tok.Claims(&c); err != nil {
 		return uiapi.TokenInfo{}, err
 	}
 
-	info := uiapi.TokenInfo{Subject: tok.Subject, IssuedAt: tok.IssuedAt, Expires: tok.Expiry}
+	info := uiapi.TokenInfo{Subject: tok.Subject, IssuedAt: tok.IssuedAt, Expires: tok.Expiry, Upstream: c.Upstream}
 	if c.AuthTime != 0 {
 		info.AuthTime = time.Unix(c.AuthTime, 0)
 	}
@@ -202,7 +203,7 @@ func watchKeys(ctx context.Context, store *oidcissuer.KeyStore, dir string) {
 }
 
 // newIssuer builds Ichor's own issuer and the verifier for its ichor-ui tokens.
-func newIssuer(ctx context.Context, f usersFlags, live *settings.Reader, backend *uiapi.IssuerBackend) (*oidcissuer.Issuer, localVerifier, error) {
+func newIssuer(ctx context.Context, f usersFlags, live *settings.Reader, backend *uiapi.IssuerBackend, upstream oidcissuer.UpstreamSource) (*oidcissuer.Issuer, localVerifier, error) {
 	keys := oidcissuer.NewKeyStore(nil)
 	watchKeys(ctx, keys, f.signingKeysDir)
 
@@ -218,6 +219,7 @@ func newIssuer(ctx context.Context, f usersFlags, live *settings.Reader, backend
 			return e.TokenTTL.V, e.RefreshLifetime.V
 		},
 		Keys: keys, Users: backend, Passwords: backend, Refresh: backend,
+		Upstream: upstream,
 	})
 
 	return iss, localVerifier{keys: keys, issuer: f.externalURL}, err
@@ -240,20 +242,43 @@ type authProvider struct {
 	ID       string `json:"id"`
 	Issuer   string `json:"issuer"`
 	ClientID string `json:"clientId"`
+	// Upstream is the name of the upstream provider, on Ichor's own provider while one is configured.
+	Upstream string `json:"upstream,omitempty"`
 }
 
 // authConfig builds the /auth/config answer. providers lists every sign-in
 // choice; enabled stays top-level because the separately-versioned CLI reads it. With no
 // provider, there is none to list and ichor-ui does not start; see errNoSignIn.
-func authConfig(oidcIssuer, oidcClientID string, users usersFlags) map[string]any {
+func authConfig(oidcIssuer, oidcClientID string, users usersFlags, upstream string) map[string]any {
 	providers := []authProvider{}
 	if oidcIssuer != "" {
 		providers = append(providers, authProvider{ID: uiapi.SourceOIDC, Issuer: oidcIssuer, ClientID: oidcClientID})
 	}
 
 	if users.enabled {
-		providers = append(providers, authProvider{ID: uiapi.SourceIchor, Issuer: users.externalURL, ClientID: ichorauth.ClientUI})
+		providers = append(providers, authProvider{ID: uiapi.SourceIchor, Issuer: users.externalURL, ClientID: ichorauth.ClientUI, Upstream: upstream})
 	}
 
 	return map[string]any{"enabled": len(providers) > 0, "providers": providers}
+}
+
+// upstreamName is the label of the upstream sign-in button; empty when there is none or the
+// configuration cannot be read, which leaves the password sign-in.
+func upstreamName(ctx context.Context, src oidcissuer.UpstreamSource) string {
+	if src == nil {
+		return ""
+	}
+
+	cfg, err := src.Upstream(ctx)
+	if err != nil {
+		log.Printf("ichor-ui: reading the upstream provider: %v", err)
+
+		return ""
+	}
+
+	if cfg == nil {
+		return ""
+	}
+
+	return cfg.Name
 }

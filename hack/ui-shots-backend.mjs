@@ -40,6 +40,7 @@ const FIXTURES = {
     source: 'ichor',
     displayName: 'UI shots',
     mustChangePassword: false,
+    passwordSet: true,
   }),
   '/ichor.v1alpha1.PatchService/ListPatches': () => ({
     patches: [

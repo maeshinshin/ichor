@@ -296,6 +296,11 @@ var _ = Describe("ichor-ui generated RBAC", func() {
 		err = saClient.Patch(ctx, upstream, client.RawPatch(types.MergePatchType, []byte(`{"data":{"a":"Yg=="}}`)))
 		Expect(err).To(MatchError(apierrors.IsForbidden, "the backend only reads the upstream client secret"))
 
+		err = saClient.Update(ctx, u.DeepCopy())
+		Expect(err).To(MatchError(apierrors.IsForbidden, "the backend cannot write IchorUsers"))
+		err = saClient.Get(ctx, client.ObjectKey{Namespace: testNamespace, Name: "other-secret"}, &corev1.Secret{})
+		Expect(err).To(MatchError(apierrors.IsForbidden, "the backend cannot read other Secrets"))
+
 		store := &corev1.Secret{Name: ichorauth.CredentialsSecretName, Namespace: testNamespace}
 		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, store))).To(Succeed())
 

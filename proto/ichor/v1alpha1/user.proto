@@ -179,4 +179,6 @@ message WhoAmIResponse {
   // must_change_password is true when the user has to change the password
   // before doing anything else.
   bool must_change_password = 5;
+  // password_set is false for a user who signs in through the upstream provider only.
+  bool password_set = 6;
 }

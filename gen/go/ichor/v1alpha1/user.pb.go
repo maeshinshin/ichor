@@ -1102,8 +1102,10 @@ type WhoAmIResponse struct {
 	// must_change_password is true when the user has to change the password
 	// before doing anything else.
 	MustChangePassword bool `protobuf:"varint,5,opt,name=must_change_password,json=mustChangePassword,proto3" json:"must_change_password,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// password_set is false for a user who signs in through the upstream provider only.
+	PasswordSet   bool `protobuf:"varint,6,opt,name=password_set,json=passwordSet,proto3" json:"password_set,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -1167,6 +1169,13 @@ func (x *WhoAmIResponse) GetDisplayName() string {
 func (x *WhoAmIResponse) GetMustChangePassword() bool {
 	if x != nil {
 		return x.MustChangePassword
+	}
+	return false
+}
+
+func (x *WhoAmIResponse) GetPasswordSet() bool {
+	if x != nil {
+		return x.PasswordSet
 	}
 	return false
 }
@@ -1244,13 +1253,14 @@ const file_ichor_v1alpha1_user_proto_rawDesc = "" +
 	"kubeconfig\x18\x01 \x01(\tR\n" +
 	"kubeconfig\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\"\x0f\n" +
-	"\rWhoAmIRequest\"\xb1\x01\n" +
+	"\rWhoAmIRequest\"\xd4\x01\n" +
 	"\x0eWhoAmIResponse\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x16\n" +
 	"\x06groups\x18\x02 \x03(\tR\x06groups\x12\x16\n" +
 	"\x06source\x18\x03 \x01(\tR\x06source\x12!\n" +
 	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\x120\n" +
-	"\x14must_change_password\x18\x05 \x01(\bR\x12mustChangePassword2\xfa\x06\n" +
+	"\x14must_change_password\x18\x05 \x01(\bR\x12mustChangePassword\x12!\n" +
+	"\fpassword_set\x18\x06 \x01(\bR\vpasswordSet2\xfa\x06\n" +
 	"\vUserService\x12P\n" +
 	"\tListUsers\x12 .ichor.v1alpha1.ListUsersRequest\x1a!.ichor.v1alpha1.ListUsersResponse\x12J\n" +
 	"\aGetUser\x12\x1e.ichor.v1alpha1.GetUserRequest\x1a\x1f.ichor.v1alpha1.GetUserResponse\x12S\n" +

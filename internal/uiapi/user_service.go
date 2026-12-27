@@ -107,7 +107,17 @@ func userToPB(u *ichorv1alpha1.IchorUser) *pb.User {
 		Conditions:      conditions(u.Status.Conditions),
 		CreatedAt:       createdAtToPB(u.CreationTimestamp),
 		ResourceVersion: u.ResourceVersion,
+		UpstreamIssuer:  upstreamOf(u).IssuerURL, UpstreamSubject: upstreamOf(u).Subject,
 	}
+}
+
+// upstreamOf is the user's link, empty when there is none.
+func upstreamOf(u *ichorv1alpha1.IchorUser) ichorv1alpha1.IchorUserUpstream {
+	if u.Spec.Upstream == nil {
+		return ichorv1alpha1.IchorUserUpstream{}
+	}
+
+	return *u.Spec.Upstream
 }
 
 // invalidArg wraps a validation error as InvalidArgument; nil stays nil.
@@ -260,6 +270,12 @@ func (s *Server) UpdateUser(ctx context.Context, req *connect.Request[pb.UpdateU
 	orig := u.DeepCopy()
 	u.Spec.DisplayName, u.Spec.Email, u.Spec.Roles, u.Spec.Disabled = m.GetDisplayName(), m.GetEmail(), m.GetRoles(), m.GetDisabled()
 
+	if m.UpstreamSubject != nil {
+		if u.Spec.Upstream, err = s.upstreamLink(ctx, m.GetUpstreamSubject()); err != nil {
+			return nil, err
+		}
+	}
+
 	// Demoting or disabling the last enabled admin is refused.
 	if !isEnabledAdmin(u) {
 		if err := s.guardLastAdmin(ctx, orig); err != nil {
@@ -274,6 +290,28 @@ func (s *Server) UpdateUser(ctx context.Context, req *connect.Request[pb.UpdateU
 	s.Users.Cache.Forget(u.Name)
 
 	return connect.NewResponse(&pb.UpdateUserResponse{User: userToPB(u)}), nil
+}
+
+// upstreamLink is the link to subject at the configured provider; an empty subject is no link.
+func (s *Server) upstreamLink(ctx context.Context, subject string) (*ichorv1alpha1.IchorUserUpstream, error) {
+	if subject == "" {
+		return nil, nil
+	}
+
+	var cfg *oidcissuer.UpstreamConfig
+
+	if s.Users.Upstream != nil {
+		var err error
+		if cfg, err = s.Users.Upstream.Upstream(ctx); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, errors.New("reading the upstream provider failed"))
+		}
+	}
+
+	if cfg == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no upstream provider is configured"))
+	}
+
+	return &ichorv1alpha1.IchorUserUpstream{IssuerURL: cfg.IssuerURL, Subject: subject}, nil
 }
 
 func (s *Server) DeleteUser(ctx context.Context, req *connect.Request[pb.DeleteUserRequest]) (*connect.Response[pb.DeleteUserResponse], error) {
@@ -444,7 +482,7 @@ func (s *Server) RevokeSessions(ctx context.Context, req *connect.Request[pb.Rev
 	}
 
 	if !found {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this user has no password, so no sessions"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this user has no sessions"))
 	}
 
 	return connect.NewResponse(&pb.RevokeSessionsResponse{NotBefore: timestamppb.New(cred.NotBefore)}), nil
@@ -460,7 +498,8 @@ func (s *Server) WhoAmI(ctx context.Context, _ *connect.Request[pb.WhoAmIRequest
 
 	if name, ok := strings.CutPrefix(id.User, IchorUserPrefix); ok && id.Source == SourceIchor && s.Users != nil {
 		if cred, found, err := s.readCredential(ctx, name); err == nil && found {
-			out.MustChangePassword = cred.MustChange
+			out.MustChangePassword = cred.MustChange && !id.Upstream
+			out.PasswordSet = cred.Hash != ""
 		}
 	}
 
@@ -475,8 +514,13 @@ func (s *Server) GetMyKubeconfig(ctx context.Context, req *connect.Request[pb.Ge
 		return nil, err
 	}
 
-	if f := req.Msg.GetCaFile(); len(f) > maxCAFileLen || strings.ContainsFunc(f, unicode.IsControl) {
-		return nil, invalid("ca_file is not a usable path")
+	// Each ends up as an argument in the kubeconfig's exec block.
+	for _, arg := range []struct{ field, value string }{
+		{"ca_file", req.Msg.GetCaFile()}, {"connect_to", req.Msg.GetConnectTo()}, {"tls_server_name", req.Msg.GetTlsServerName()},
+	} {
+		if len(arg.value) > maxCAFileLen || strings.ContainsFunc(arg.value, unicode.IsControl) {
+			return nil, invalid("%s is not usable", arg.field)
+		}
 	}
 
 	name, ok := strings.CutPrefix(id.User, IchorUserPrefix)
@@ -504,7 +548,8 @@ func (s *Server) GetMyKubeconfig(ctx context.Context, req *connect.Request[pb.Ge
 	server, tlsName := s.Users.kubeServer(cluster.Spec.Endpoint.Address)
 
 	raw, err := buildKubeconfig(cluster.Name, server, tlsName,
-		[]byte(facts.KubernetesCA), name, s.Users.IssuerURL, req.Msg.GetCaFile())
+		[]byte(facts.KubernetesCA), name, s.Users.IssuerURL,
+		req.Msg.GetCaFile(), req.Msg.GetConnectTo(), req.Msg.GetTlsServerName())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, errors.New("building the kubeconfig failed"))
 	}
@@ -550,10 +595,18 @@ func credentialWriteError(err error) error {
 
 // buildKubeconfig writes the kubeconfig GetMyKubeconfig returns. Its only
 // credential is an exec block that runs `ichor auth token`; the CA is public.
-func buildKubeconfig(cluster, server, tlsServerName string, ca []byte, user, issuer, caFile string) ([]byte, error) {
+func buildKubeconfig(cluster, server, tlsServerName string, ca []byte, user, issuer, caFile, connectTo, issuerServerName string) ([]byte, error) {
 	args := []string{"auth", "token", "--issuer", issuer, "--client-id", cliClientID, "--audience", kubeAudience}
 	if caFile != "" {
 		args = append(args, "--ca-file", caFile)
+	}
+
+	if connectTo != "" {
+		args = append(args, "--connect-to", connectTo)
+	}
+
+	if issuerServerName != "" {
+		args = append(args, "--tls-server-name", issuerServerName)
 	}
 
 	cfg := clientcmdapi.NewConfig()

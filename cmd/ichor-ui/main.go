@@ -201,6 +201,7 @@ func main() {
 	var (
 		issuer      *oidcissuer.Issuer
 		internalSrv *http.Server
+		upstream    oidcissuer.UpstreamSource
 	)
 
 	if users.enabled {
@@ -208,11 +209,14 @@ func main() {
 		server.Users = uiapi.NewUserSettings(cache, users.externalURL)
 		server.Users.KubeAPIServerURL, server.Users.KubeAPITLSServerName = users.kubeAPIServerURL, users.kubeAPITLSServerName
 
+		upstream = &uiapi.UpstreamReader{Reader: c, Namespace: server.ControllerNamespace, ExternalURL: users.externalURL}
+		server.Users.Upstream = upstream
+
 		var verifier localVerifier
 
 		issuer, verifier, err = newIssuer(context.Background(), users, liveSettings, &uiapi.IssuerBackend{
 			Users: cache, Reader: c, Writer: c, Namespace: server.ControllerNamespace, Settings: server.Users,
-		})
+		}, upstream)
 		if err != nil {
 			log.Fatalf("ichor-ui: %v", err)
 		}
@@ -228,9 +232,9 @@ func main() {
 	server.Settings = liveSettings
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/auth/config", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/auth/config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(authConfig(*oidcIssuer, *oidcClientID, users))
+		_ = json.NewEncoder(w).Encode(authConfig(*oidcIssuer, *oidcClientID, users, upstreamName(r.Context(), upstream)))
 	})
 
 	if issuer != nil {

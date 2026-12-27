@@ -17,6 +17,8 @@ limitations under the License.
 package main
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,7 +46,7 @@ func TestAuthConfigProviders(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := authConfig(tc.oidc, "client", tc.users)
+			got := authConfig(tc.oidc, "client", tc.users, "")
 			if _, ok := got["issuer"]; ok {
 				t.Fatalf("top-level issuer still sent: %v", got["issuer"])
 			}
@@ -69,6 +71,27 @@ func TestAuthConfigProviders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The upstream name is on the ichor provider only, and the key is absent without one.
+func TestAuthConfigUpstream(t *testing.T) {
+	on := usersFlags{enabled: true, externalURL: testIssuer}
+
+	for name, want := range map[string]string{
+		"Example": `{"id":"ichor","issuer":"` + testIssuer + `","clientId":"ichor-ui","upstream":"Example"}`,
+		"":        `{"id":"ichor","issuer":"` + testIssuer + `","clientId":"ichor-ui"}`,
+	} {
+		ps := authConfig(testIDP, "client", on, name)["providers"].([]authProvider)
+
+		got, err := json.Marshal(ps[1])
+		if err != nil || string(got) != want {
+			t.Errorf("%q: %s %v", name, got, err)
+		}
+
+		if ext, _ := json.Marshal(ps[0]); strings.Contains(string(ext), "upstream") {
+			t.Errorf("external provider: %s", ext)
+		}
 	}
 }
 

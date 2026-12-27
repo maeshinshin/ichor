@@ -25,6 +25,8 @@ import (
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+
+	"github.com/maeshinshin/ichor/pkg/ichorauth"
 )
 
 type staticKeys []jose.JSONWebKey
@@ -76,6 +78,40 @@ func TestLocalVerifierChecksIssuerAudienceAndSignature(t *testing.T) {
 	} {
 		if _, err := v.Verify(context.Background(), tok); err == nil {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestLocalVerifierReadsTheUpstreamMark(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v := localVerifier{keys: staticKeys{{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}, issuer: testIssuer}
+
+	sg, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: "k1"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, marked := range []bool{false, true} {
+		claims := map[string]any{"iss": testIssuer, "aud": "ichor-ui", "sub": "bob", "iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix()}
+		if marked {
+			claims[ichorauth.ClaimUpstream] = true
+		}
+
+		payload, _ := json.Marshal(claims)
+
+		obj, err := sg.Sign(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		raw, _ := obj.CompactSerialize()
+
+		if info, err := v.Verify(context.Background(), raw); err != nil || info.Upstream != marked {
+			t.Errorf("marked=%v: %+v %v", marked, info, err)
 		}
 	}
 }

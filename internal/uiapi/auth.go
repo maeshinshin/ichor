@@ -50,6 +50,9 @@ type Identity struct {
 	// before anything else; AuthInterceptor then allows only the calls in
 	// mustChangeAllowed.
 	MustChange bool
+	// Upstream is set for an Ichor user who signed in through the upstream provider: a session that used
+	// no password, so MustChange is never set for it.
+	Upstream bool
 	// AuthTime is when the person signed in (the ID token's auth_time), zero when the token has
 	// none. It is not IssuedAt, which a refresh re-issues.
 	AuthTime time.Time
@@ -83,6 +86,8 @@ type TokenInfo struct {
 	IssuedAt, Expires time.Time
 	// AuthTime is the sign-in (the ID token's auth_time); zero when the token carries none.
 	AuthTime time.Time
+	// Upstream is the ichorauth.ClaimUpstream mark.
+	Upstream bool
 }
 
 type identityKey struct{}
@@ -228,7 +233,7 @@ func (a *Authenticator) authenticateLocal(ctx context.Context, raw string) (Iden
 		return Identity{}, errors.New("invalid ID token")
 	}
 
-	id := Identity{User: IchorUserPrefix + u.Name, Source: SourceIchor, DisplayName: u.Spec.DisplayName, MustChange: mc, AuthTime: tok.AuthTime, Expires: tok.Expires}
+	id := Identity{User: IchorUserPrefix + u.Name, Source: SourceIchor, DisplayName: u.Spec.DisplayName, MustChange: mc && !tok.Upstream, Upstream: tok.Upstream, AuthTime: tok.AuthTime, Expires: tok.Expires}
 	for _, r := range u.Spec.Roles {
 		id.Groups = append(id.Groups, IchorGroupPrefix+r)
 	}

@@ -56,6 +56,8 @@ type UserSettings struct {
 	// returns instead of the cluster's spec.endpoint; KubeAPITLSServerName, when
 	// set, becomes its tls-server-name.
 	KubeAPIServerURL, KubeAPITLSServerName string
+	// Upstream gives UpdateUser the provider a linked account is at; nil means none.
+	Upstream oidcissuer.UpstreamSource
 
 	sem      chan struct{}
 	loginSem chan struct{}

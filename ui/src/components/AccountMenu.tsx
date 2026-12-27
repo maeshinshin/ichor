@@ -19,7 +19,7 @@ import { rolesOf, sourceLabel, userError } from '@/lib/users'
 import { t } from '@/lib/i18n'
 
 // The account menu next to the theme switch: who the backend sees, change password
-// (Ichor users only; an external IdP owns its own passwords), the caller's kubeconfig and sign out.
+// (Ichor users with a password only; an external IdP owns its own passwords), the caller's kubeconfig and sign out.
 export function AccountMenu({ me }: { me: WhoAmIResponse }) {
   const [passwordOpen, setPasswordOpen] = useState(false)
   const roles = rolesOf(me.groups)
@@ -59,7 +59,7 @@ export function AccountMenu({ me }: { me: WhoAmIResponse }) {
             </div>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          {me.source === 'ichor' && (
+          {me.source === 'ichor' && me.passwordSet && (
             <DropdownMenuItem onSelect={() => setPasswordOpen(true)}>
               <KeyRoundIcon />
               {t('account.changePassword')}

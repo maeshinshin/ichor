@@ -44,7 +44,9 @@ const mastersGroup = "system:masters"
 // that cascade a namespace deletion).
 func SetupIchorUserWebhookWithManager(mgr ctrl.Manager, exempt []string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &ichorv1alpha1.IchorUser{}).
-		WithValidator(&IchorUserCustomValidator{Reader: mgr.GetAPIReader(), ExemptUsers: exempt}).
+		WithValidator(&IchorUserCustomValidator{
+			Reader: mgr.GetAPIReader(), Can: rightCheckFor(mgr.GetClient()), ExemptUsers: exempt,
+		}).
 		Complete()
 }
 
@@ -53,12 +55,15 @@ func SetupIchorUserWebhookWithManager(mgr ctrl.Manager, exempt []string) error {
 // IchorUserCustomValidator applies to a hand-written IchorUser the two rules the UI backend applies to
 // UserService calls: a user may grant only the roles they hold (admin: any), and the last enabled
 // admin cannot be deleted, disabled or demoted. The rules are in pkg/ichorauth, shared with internal/uiapi.
+// Setting spec.upstream also needs the right a password reset needs.
 //
 // NOTE: The +kubebuilder:object:generate=false marker prevents controller-gen from generating DeepCopy methods,
 // as this struct is used only for temporary operations and does not need to be deeply copied.
 type IchorUserCustomValidator struct {
 	// Reader lists the users uncached, so the last-admin rule sees an admin created a moment ago.
 	Reader client.Reader
+	// Can asks whether the requesting user holds a right; nil refuses every link.
+	Can RightCheck
 	// ExemptUsers are exact usernames the last-admin rule never stops.
 	ExemptUsers []string
 }
@@ -77,6 +82,33 @@ func (v *IchorUserCustomValidator) grant(ctx context.Context, current, wanted []
 
 	if r := ichorauth.UngrantedRole(req.UserInfo.Groups, current, wanted); r != "" {
 		return fmt.Errorf("you cannot grant the role %q: you do not hold it", r)
+	}
+
+	return nil
+}
+
+// link guards spec.upstream: the linked account signs in as the user, as a password does, so setting or
+// changing it needs the update verb on ichorusers/password. A failed check refuses. Removing it needs nothing more.
+func (v *IchorUserCustomValidator) link(ctx context.Context, old *ichorv1alpha1.IchorUserUpstream, u *ichorv1alpha1.IchorUser) error {
+	wanted := u.Spec.Upstream
+	if wanted == nil || (old != nil && *old == *wanted) {
+		return nil
+	}
+
+	const refusal = "setting or changing spec.upstream needs the update verb on ichorusers/password: " +
+		"the linked account signs in as this user"
+
+	if v.Can == nil {
+		return errors.New(refusal)
+	}
+
+	allowed, err := v.Can(ctx, "update", "ichorusers", "password", "", u.Namespace)
+	if err != nil {
+		return fmt.Errorf("%s (and the right could not be checked: %w)", refusal, err)
+	}
+
+	if !allowed {
+		return errors.New(refusal)
 	}
 
 	return nil
@@ -114,7 +146,11 @@ func (v *IchorUserCustomValidator) lastAdmin(ctx context.Context, u *ichorv1alph
 func (v *IchorUserCustomValidator) ValidateCreate(ctx context.Context, obj *ichorv1alpha1.IchorUser) (admission.Warnings, error) {
 	ichoruserlog.Info("Validation for IchorUser upon creation", "name", obj.GetName())
 
-	return nil, v.grant(ctx, nil, obj.Spec.Roles)
+	if err := v.grant(ctx, nil, obj.Spec.Roles); err != nil {
+		return nil, err
+	}
+
+	return nil, v.link(ctx, nil, obj)
 }
 
 // ValidateUpdate implements webhook.CustomValidator so a webhook will be registered for the type IchorUser.
@@ -122,6 +158,10 @@ func (v *IchorUserCustomValidator) ValidateUpdate(ctx context.Context, oldObj, n
 	ichoruserlog.Info("Validation for IchorUser upon update", "name", newObj.GetName())
 
 	if err := v.grant(ctx, oldObj.Spec.Roles, newObj.Spec.Roles); err != nil {
+		return nil, err
+	}
+
+	if err := v.link(ctx, oldObj.Spec.Upstream, newObj); err != nil {
 		return nil, err
 	}
 

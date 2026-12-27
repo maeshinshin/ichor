@@ -61,8 +61,8 @@ $ ichor create user bob --role viewer --generate
 ```
 
 `STATE` is `active`, `no password` or `disabled`. With `no password`, nobody can
-sign in yet, unless the user is [linked to a provider
-account](sign-in-with-your-provider.md).
+sign in as the user yet. A user who is [linked to a provider
+account](sign-in-with-your-provider.md) is `active` without one.
 
 `create` and `set-password` read the password from a no-echo prompt (asked
 twice), the first line of stdin with `--password-stdin`, or `--generate`, which

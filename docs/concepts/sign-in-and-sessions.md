@@ -20,6 +20,7 @@ and a refresh token that trades itself for a new ID token. Setup:
 | ID token | 5 minutes by default (1 minute to 1 hour). ichor-ui checks it against the user's `notBefore` on every request, so a revoke or password change ends earlier tokens. The kube-apiserver cannot check that, so a token already given to `kubectl` lives out its 5 minutes |
 | Session lifetime | `ichorUI.users.refreshLifetime`: 12 hours by default, 1 hour to 30 days, counted from the password. A refresh never extends it |
 | Refresh token | single-use; its state is in the user's entry of the `ichor-user-credentials` Secret, so all replicas agree |
+| Sign-in with [your own provider](../guides/users-and-login/sign-in-with-your-provider.md) | the same tokens. A refresh also needs the user still linked to that account, and `upstream` still naming that issuer. A forced password change does not hold back such a session |
 | Sign-out | best effort: if the issuer cannot be reached it still completes, and the refresh token lasts to the end of its lifetime unless you revoke the user's sessions |
 
 An etcd restore ends sessions as expected, not a fault: sign in again with

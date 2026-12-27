@@ -73,6 +73,11 @@ The kube-apiserver accepts both ways, so RBAC and audit apply per user.
   field. Argon2id hashes live in the Secret `ichor-user-credentials`. ichor-ui
   is a small stateless OIDC issuer; the controller renders it into the
   kube-apiserver configuration.
+- With `spec.authentication.ichor.upstream`, that issuer hands the sign-in to an
+  external provider and continues as the one `IchorUser` linked to the account's
+  `sub` ([ADR 0177](../../adr/0177-ichor-s-issuer-can-hand-the-sign-in-to-an-external-oidc-provider.md)).
+  The provider's tokens are dropped. Setting a link needs `update` on
+  `ichorusers/password`.
 
 A kubeconfig holds no secret: it runs `ichor auth token` as a client-go exec
 plugin, which logs in through the browser and keeps a 5 minute ID token and a 12

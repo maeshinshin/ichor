@@ -37,6 +37,24 @@ ichor create kubeconfig --issuer https://ichor.example.com --out ~/.kube/ichor.y
 How long a sign-in lasts, and what ends one early:
 [Sign-in and sessions](../../concepts/sign-in-and-sessions.md).
 
+## ichor-ui behind an access proxy
+
+An access proxy in front of the public URL lets the browser through but stops
+the CLI's own requests. Point the CLI at ichor-ui's address in your network:
+
+```sh
+ichor auth login --issuer https://ichor.example.com \
+  --connect-to ichor-lan.example.com:8443 --ca-file ca.pem
+ichor create kubeconfig --issuer https://ichor.example.com \
+  --connect-to ichor-lan.example.com:8443 --ca-file ca.pem --out ~/.kube/ichor.yaml
+```
+
+- The browser still opens the issuer URL. Only the CLI dials `--connect-to HOST[:PORT]` (env `ICHOR_CONNECT_TO`; the default port is the issuer's). It uses no HTTP proxy, and the issuer must be https. Write an IPv6 address in brackets.
+- The certificate must be valid for the issuer's host. With `--ca-file`, it may instead be valid for `--tls-server-name`, or for HOST when that flag is not set; it is then checked against `--ca-file` only. The check cannot be skipped.
+- Ichor's own serving CA is in the ConfigMap `ichor-ui-ca` ([Expose ichor-ui over https](expose-ichor-ui.md#the-serving-ca)).
+- The kubeconfig carries `--connect-to`, `--tls-server-name` and `--ca-file`. "Download my kubeconfig" in the UI carries none of them, so use the CLI here.
+- The `ichor get users`, `ichor edit user` and other user commands take the same flags. On commands that reach ichor-ui through a port-forward, `--tls-server-name` names the certificate of the tunnel, as before.
+
 ## A read-only talosconfig for `talosctl`
 
 `operator` and `admin` can take a talosconfig with the Talos role `os:reader`:

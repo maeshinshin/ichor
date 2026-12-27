@@ -31,6 +31,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 )
 
 func uiDeployment(c ...corev1.Container) *appsv1.Deployment {
@@ -78,7 +80,7 @@ func TestUIEgressSpecNamesTheIssuerOnItsPortAndSelectsOnlyIchorUI(t *testing.T) 
 			t.Fatalf("%s: %q does not parse", tc.name, tc.issuer)
 		}
 
-		raw, _ := json.Marshal(uiEgressSpec(releaseCheckApp, target))
+		raw, _ := json.Marshal(uiEgressSpec(releaseCheckApp, []any{target.rule()}))
 		text := string(raw)
 
 		for _, want := range []string{tc.want, tc.wantPort, `"control-plane":"ui-backend"`, `"app.kubernetes.io/name":"` + releaseCheckApp + `"`} {
@@ -94,6 +96,20 @@ func TestUIEgressSpecNamesTheIssuerOnItsPortAndSelectsOnlyIchorUI(t *testing.T) 
 }
 
 const uiEgressNS = "ui-egress-test-ns"
+
+// upstreamTalosCluster is a TalosCluster whose Ichor issuer names an upstream provider (name and client filled in).
+func upstreamTalosCluster(ns, name string, enabled bool, up *ichorv1alpha1.TalosClusterUpstreamIssuer) *ichorv1alpha1.TalosCluster {
+	if up != nil {
+		up.Name, up.ClientID = "Example", "ichor"
+	}
+
+	c := &ichorv1alpha1.TalosCluster{Namespace: ns, Name: name, Spec: newClusterSpec(missingSecretName, testK8sContract)}
+	c.Spec.Authentication = &ichorv1alpha1.TalosClusterAuthentication{
+		Ichor: &ichorv1alpha1.TalosClusterIchorIssuer{Enabled: enabled, URL: "https://ichor.example.com", Upstream: up},
+	}
+
+	return c
+}
 
 var _ = Describe("UIEgress", Ordered, func() {
 	var egress *UIEgress
@@ -173,6 +189,107 @@ var _ = Describe("UIEgress", Ordered, func() {
 
 		_, err = policy()
 		Expect(err).To(MatchError(apierrors.IsNotFound, "the issuer rule is removed with the issuer"))
+	})
+
+	// upstreamCluster creates a TalosCluster of the namespace with an upstream provider.
+	upstreamCluster := func(name string, enabled bool, up *ichorv1alpha1.TalosClusterUpstreamIssuer) *ichorv1alpha1.TalosCluster {
+		c := upstreamTalosCluster(uiEgressNS, name, enabled, up)
+		Expect(k8sClient.Create(ctx, c)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, c))).To(Succeed()) })
+
+		return c
+	}
+
+	// rulesWritten syncs beside the controller policy and returns the egress rules, without the apiserver one.
+	rulesWritten := func() []string {
+		static := staticControllerPolicy(uiEgressNS, releaseCheckApp)
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, static))).To(Succeed())
+		DeferCleanup(func() {
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, static))).To(Succeed())
+			Expect(removePolicy(ctx, k8sClient, uiEgressNS, DefaultUIEgressPolicyName)).To(Succeed())
+		})
+
+		_, err := egress.Sync(ctx)
+		Expect(err).NotTo(HaveOccurred())
+
+		got, err := policy()
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+
+		Expect(err).NotTo(HaveOccurred())
+
+		rules, _, err := unstructured.NestedSlice(got.Object, keySpec, keyEgress)
+		Expect(err).NotTo(HaveOccurred())
+
+		out := []string{}
+
+		for _, r := range rules {
+			raw, err := json.Marshal(r)
+			Expect(err).NotTo(HaveOccurred())
+
+			if !strings.Contains(string(raw), "kube-apiserver") {
+				out = append(out, string(raw))
+			}
+		}
+
+		return out
+	}
+
+	fqdn := func(host, port string) string {
+		return `{"toFQDNs":[{"matchName":"` + host + `"}],"toPorts":[{"ports":[{"port":"` + port + `","protocol":"TCP"}]}]}`
+	}
+
+	DescribeTable("opens what the upstream provider of a TalosCluster names",
+		func(up ichorv1alpha1.TalosClusterUpstreamIssuer, want []string) {
+			upstreamCluster("one", true, &up)
+			Expect(rulesWritten()).To(ConsistOf(want))
+		},
+		Entry("a host name", ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://login.example.com/realms/x"},
+			[]string{fqdn("login.example.com", "443")}),
+		Entry("an address", ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://192.0.2.9:8443"},
+			[]string{`{"toCIDRSet":[{"cidr":"192.0.2.9/32"}],"toPorts":[{"ports":[{"port":"8443","protocol":"TCP"}]}]}`}),
+		Entry("a cluster-local Service, on no port", ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://idp.auth.svc:5556"},
+			[]string{`{"toServices":[{"k8sService":{"namespace":"auth","serviceName":"idp"}}]}`}),
+		Entry("address in place of the issuer's host", ichorv1alpha1.TalosClusterUpstreamIssuer{
+			IssuerURL: "https://login.example.com", Address: "proxy.auth.svc.cluster.local:9443",
+		}, []string{`{"toServices":[{"k8sService":{"namespace":"auth","serviceName":"proxy"}}]}`}),
+		Entry("every additional host, with its port", ichorv1alpha1.TalosClusterUpstreamIssuer{
+			IssuerURL: "https://login.example.com", AdditionalHosts: []string{"token.example.com", "keys.example.com:8443"},
+		}, []string{fqdn("login.example.com", "443"), fqdn("token.example.com", "443"), fqdn("keys.example.com", "8443")}),
+	)
+
+	It("joins the flag's issuer and every upstream, once each and in a stable order", func() {
+		setIssuer("https://login.example.com")
+		upstreamCluster("one", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{
+			IssuerURL: "https://login.example.com", AdditionalHosts: []string{"token.example.com"},
+		})
+		upstreamCluster("two", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{
+			IssuerURL: "https://token.example.com", AdditionalHosts: []string{"login.example.com:443"},
+		})
+
+		Expect(rulesWritten()).To(Equal([]string{fqdn("login.example.com", "443"), fqdn("token.example.com", "443")}))
+
+		changed, err := egress.Sync(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(changed).To(BeFalse())
+	})
+
+	It("ignores the upstream of a disabled issuer and drops the rule with the upstream", func() {
+		upstreamCluster("off", false, &ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://off.example.com"})
+		Expect(rulesWritten()).To(BeNil())
+
+		on := upstreamCluster("on", true, &ichorv1alpha1.TalosClusterUpstreamIssuer{IssuerURL: "https://login.example.com"})
+		Expect(rulesWritten()).To(ConsistOf(fqdn("login.example.com", "443")))
+
+		on.Spec.Authentication.Ichor.Upstream = nil
+		Expect(k8sClient.Update(ctx, on)).To(Succeed())
+
+		_, err := egress.Sync(ctx)
+		Expect(err).NotTo(HaveOccurred())
+
+		_, err = policy()
+		Expect(err).To(MatchError(apierrors.IsNotFound, "the rule is removed with the upstream"))
 	})
 
 	It("does nothing when disabled", func() {

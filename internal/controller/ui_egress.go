@@ -18,16 +18,22 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 )
 
-// DefaultUIEgressPolicyName is the CiliumNetworkPolicy that lets ichor-ui reach its external OIDC issuer. It exists
-// only while the ichor-ui Deployment names an issuer.
+// DefaultUIEgressPolicyName is the CiliumNetworkPolicy that lets ichor-ui reach its external OIDC providers. It
+// exists only while the ichor-ui Deployment names an issuer or a TalosCluster of the namespace names an upstream.
 const DefaultUIEgressPolicyName = "ichor-ui-oidc-egress"
 
 const (
@@ -40,9 +46,10 @@ const (
 	uiEgressInterval = 30 * time.Second
 )
 
-// UIEgress keeps the CiliumNetworkPolicy of ichor-ui's egress to its external OIDC issuer current.
+// UIEgress keeps the CiliumNetworkPolicy of ichor-ui's egress to its external OIDC providers current.
 // The issuer is the one the live ichor-ui Deployment is configured with, so the policy cannot drift from what
-// ichor-ui dials, on every install path. It writes a Kubernetes object in its own namespace only.
+// ichor-ui dials, on every install path; the upstream providers are the TalosClusters' of the namespace. It writes
+// a Kubernetes object in its own namespace only.
 type UIEgress struct {
 	// Client reads and writes the policy (unstructured).
 	Client client.Client
@@ -99,7 +106,7 @@ func sleep(ctx context.Context, d time.Duration) {
 
 // +kubebuilder:rbac:groups=apps,namespace=ichor-system,resources=deployments,verbs=get;list
 
-// Sync is the whole job: gate, read the issuer, write or remove the policy. It reports whether it wrote.
+// Sync is the whole job: gate, read the providers, write or remove the policy. It reports whether it wrote.
 // Without Ichor's own controller policy there is no default deny to open, so nothing is written (a lone
 // egress rule would itself cut the pods off), and a stale rule is removed.
 func (u *UIEgress) Sync(ctx context.Context) (bool, error) {
@@ -116,16 +123,102 @@ func (u *UIEgress) Sync(ctx context.Context) (bool, error) {
 		return false, removePolicy(ctx, u.Client, u.Namespace, DefaultUIEgressPolicyName)
 	}
 
-	target, ok, err := u.issuer(ctx, app)
+	rules, err := u.rules(ctx, app)
 	if err != nil {
 		return false, err
 	}
 
-	if !ok {
+	if len(rules) == 0 {
 		return false, removePolicy(ctx, u.Client, u.Namespace, DefaultUIEgressPolicyName)
 	}
 
-	return writePolicy(ctx, u.Client, u.Namespace, DefaultUIEgressPolicyName, app, uiEgressSpec(app, target))
+	return writePolicy(ctx, u.Client, u.Namespace, DefaultUIEgressPolicyName, app, uiEgressSpec(app, rules))
+}
+
+// rules are the egress rules to the Deployment's issuer and to every upstream provider, once each, in a stable order.
+func (u *UIEgress) rules(ctx context.Context, app string) ([]any, error) {
+	byText := map[string]any{}
+	add := func(rule map[string]any) error {
+		raw, err := json.Marshal(rule)
+		byText[string(raw)] = rule
+
+		return err
+	}
+
+	issuer, ok, err := u.issuer(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+
+	if ok {
+		if err := add(issuer.rule()); err != nil {
+			return nil, err
+		}
+	}
+
+	var clusters ichorv1alpha1.TalosClusterList
+	if err := u.Client.List(ctx, &clusters, client.InNamespace(u.Namespace)); err != nil {
+		return nil, fmt.Errorf("listing TalosClusters: %w", err)
+	}
+
+	for i := range clusters.Items {
+		for _, t := range upstreamTargets(&clusters.Items[i]) {
+			rule := t.rule()
+			// Cilium applies ports after the Service translation, and the controller cannot read Services of
+			// other namespaces to learn the target port: a Service rule names none.
+			if _, _, local := clusterLocalService(t.host); local {
+				delete(rule, keyToPorts)
+			}
+
+			if err := add(rule); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	out := make([]any, 0, len(byText))
+	for _, k := range slices.Sorted(maps.Keys(byText)) {
+		out = append(out, byText[k])
+	}
+
+	return out, nil
+}
+
+// upstreamOf is the upstream provider of the cluster's Ichor issuer; nil unless that issuer is enabled.
+func upstreamOf(c *ichorv1alpha1.TalosCluster) *ichorv1alpha1.TalosClusterUpstreamIssuer {
+	if a := c.Spec.Authentication; a != nil && a.Ichor != nil && a.Ichor.Enabled {
+		return a.Ichor.Upstream
+	}
+
+	return nil
+}
+
+// upstreamTargets are what ichor-ui dials for the cluster's upstream: address, else the issuer's host, and each
+// of additionalHosts.
+func upstreamTargets(c *ichorv1alpha1.TalosCluster) []urlTarget {
+	up := upstreamOf(c)
+	if up == nil {
+		return nil
+	}
+
+	endpoints := []string{up.IssuerURL}
+	if up.Address != "" {
+		endpoints[0] = "https://" + up.Address
+	}
+
+	for _, h := range up.AdditionalHosts {
+		endpoints = append(endpoints, "https://"+h)
+	}
+
+	var out []urlTarget
+
+	for _, e := range endpoints {
+		if t, ok := parseURLTarget(e); ok {
+			out = append(out, t)
+		}
+	}
+
+	return out
 }
 
 // issuer is the external OIDC issuer the ichor-ui Deployment is configured with, as a target; false when
@@ -171,15 +264,15 @@ func oidcIssuerOf(dep *appsv1.Deployment) string {
 	return ""
 }
 
-// uiEgressSpec is the policy: the ichor-ui pods to the issuer on its port. It selects ichor-ui only; the
-// controller never dials an IdP.
-func uiEgressSpec(app string, issuer urlTarget) map[string]any {
+// uiEgressSpec is the policy: the ichor-ui pods to the providers. It selects ichor-ui only; the controller never
+// dials an IdP.
+func uiEgressSpec(app string, rules []any) map[string]any {
 	return map[string]any{
-		keyDescription: "Egress of ichor-ui to its external OIDC issuer. Written by the controller from " +
-			"the ichor-ui Deployment's issuer; edits are overwritten.",
+		keyDescription: "Egress of ichor-ui to its external OIDC providers. Written by the controller from " +
+			"the ichor-ui Deployment's issuer and the TalosClusters' upstream; edits are overwritten.",
 		keySelector: map[string]any{keyMatchLabels: map[string]any{
 			nameLabel: app, controlPlaneLabel: uiPodLabelValue,
 		}},
-		keyEgress: []any{issuer.rule()},
+		keyEgress: rules,
 	}
 }

@@ -36,7 +36,7 @@ func TestControllerMadePoliciesKeepTheAPIServerReachable(t *testing.T) {
 	specs := map[string]map[string]any{
 		DefaultReleaseCheckPolicyName:     releaseCheckSpec(app, []string{testGHCR}),
 		DefaultInstallerImagePolicyName:   releaseCheckSpec(app, []string{testGHCR}),
-		DefaultUIEgressPolicyName:         uiEgressSpec(app, urlTarget{}),
+		DefaultUIEgressPolicyName:         uiEgressSpec(app, []any{urlTarget{}.rule()}),
 		DefaultTalosEgressPolicyName:      {keyEgress: []any{}},
 		factory.name() + "-image-factory": {keyEgress: []any{}},
 	}

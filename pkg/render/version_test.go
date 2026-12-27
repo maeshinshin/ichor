@@ -391,18 +391,20 @@ const (
 	reasonCustomCNI = "the custom CNI is installed by the controller's Helm path, not rendered into the machine config"
 )
 
+const reasonUpstream = "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)"
+
 var fingerprintUnaffecting = map[string]string{
-	"TalosClusterSpec.Authentication.Ichor.Upstream.Name": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+	"TalosClusterSpec.Authentication.Ichor.Upstream.Name": reasonUpstream,
 
-	"TalosClusterSpec.Authentication.Ichor.Upstream.IssuerURL": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+	"TalosClusterSpec.Authentication.Ichor.Upstream.IssuerURL": reasonUpstream,
 
-	"TalosClusterSpec.Authentication.Ichor.Upstream.ClientID": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+	"TalosClusterSpec.Authentication.Ichor.Upstream.ClientID": reasonUpstream,
 
-	"TalosClusterSpec.Authentication.Ichor.Upstream.Address": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+	"TalosClusterSpec.Authentication.Ichor.Upstream.Address": reasonUpstream,
 
-	"TalosClusterSpec.Authentication.Ichor.Upstream.AdditionalHosts": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+	"TalosClusterSpec.Authentication.Ichor.Upstream.AdditionalHosts": reasonUpstream,
 
-	"TalosClusterSpec.Authentication.Ichor.Upstream.CertificateAuthority": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+	"TalosClusterSpec.Authentication.Ichor.Upstream.CertificateAuthority": reasonUpstream,
 
 	"TalosMachineSpec.ApprovalState": "the approval gate acts before a render; Render does not read it",
 

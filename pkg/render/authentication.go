@@ -17,10 +17,16 @@ limitations under the License.
 package render
 
 import (
+	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
 
 	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
@@ -212,7 +218,18 @@ func validateAuthenticationConfiguration(cfg *apiserverv1.AuthenticationConfigur
 // so a placeholder discovery URL stands in for it (the real one is validated again at render).
 func ValidateAuthentication(cluster *ichorv1alpha1.TalosCluster) error {
 	spec := cluster.Spec.Authentication
-	if spec == nil || (!ichorIssuerEnabled(cluster) && len(spec.External) == 0) {
+	if spec == nil {
+		return nil
+	}
+
+	// upstream is not rendered, so it needs no version contract.
+	if spec.Ichor != nil && spec.Ichor.Upstream != nil {
+		if err := validateUpstream(spec.Ichor.Upstream); err != nil {
+			return fmt.Errorf("spec.authentication.ichor.upstream.%w", err)
+		}
+	}
+
+	if !ichorIssuerEnabled(cluster) && len(spec.External) == 0 {
 		return nil
 	}
 
@@ -231,6 +248,51 @@ func ValidateAuthentication(cluster *ichorv1alpha1.TalosCluster) error {
 	_, err = AuthenticationConfiguration(spec, placeholder)
 
 	return err
+}
+
+// validateUpstream checks what the CRD schema cannot: the PEM and the ports.
+func validateUpstream(u *ichorv1alpha1.TalosClusterUpstreamIssuer) error {
+	if u.Address != "" && !isHostPort(u.Address, true) {
+		return fmt.Errorf("address %q is not a host:port", u.Address)
+	}
+
+	for _, h := range u.AdditionalHosts {
+		if !isHostPort(h, false) {
+			return fmt.Errorf("additionalHosts: %q is not a host or host:port", h)
+		}
+	}
+
+	rest := []byte(u.CertificateAuthority)
+	for len(bytes.TrimSpace(rest)) != 0 {
+		var block *pem.Block
+
+		block, rest = pem.Decode(rest)
+		if block == nil || block.Type != "CERTIFICATE" {
+			return errors.New("certificateAuthority is not a PEM bundle of certificates")
+		}
+
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			return fmt.Errorf("certificateAuthority: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// isHostPort reports whether s is exactly a host, or a host:port; an IPv6 address is in brackets.
+func isHostPort(s string, needPort bool) bool {
+	u, err := url.Parse("https://" + s)
+	if err != nil || u.Host != s || u.Hostname() == "" || strings.HasSuffix(s, ":") {
+		return false
+	}
+
+	if u.Port() == "" {
+		return !needPort && (strings.HasPrefix(s, "[") || !strings.Contains(s, ":"))
+	}
+
+	port, err := strconv.ParseUint(u.Port(), 10, 16)
+
+	return err == nil && port != 0 && (strings.HasPrefix(s, "[") || strings.Count(s, ":") == 1)
 }
 
 // injectAuthentication renders spec.authentication onto control-plane nodes as the

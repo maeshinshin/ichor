@@ -183,3 +183,85 @@ func TestAuthenticationMultipleAudiences(t *testing.T) {
 		t.Fatalf("validation error = %v, want the audienceMatchPolicy error", err)
 	}
 }
+
+func upstreamAuth(edit func(*ichorv1alpha1.TalosClusterUpstreamIssuer)) *ichorv1alpha1.TalosClusterAuthentication {
+	u := &ichorv1alpha1.TalosClusterUpstreamIssuer{Name: "example", IssuerURL: authExternalURL, ClientID: "ichor-client"}
+	if edit != nil {
+		edit(u)
+	}
+
+	return &ichorv1alpha1.TalosClusterAuthentication{
+		Ichor: &ichorv1alpha1.TalosClusterIchorIssuer{Enabled: true, URL: authIchorURL, Upstream: u},
+	}
+}
+
+// ichor-ui alone reads upstream: a machine configuration with it is the one without it, so its
+// configuration hash does not move and nothing rolls out.
+func TestUpstreamIsNotRendered(t *testing.T) {
+	bundle := testBundle(t)
+	ca := testCAPEM(t)
+	sys := &SystemInputs{OIDCTrust: &OIDCTrust{DiscoveryURL: authDiscovery, CAPEM: ca}}
+	with := upstreamAuth(func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) {
+		u.Address, u.AdditionalHosts, u.CertificateAuthority = "dex.example.com:5556", []string{"keys.example.com"}, ca
+	})
+	without := with.DeepCopy()
+	without.Ichor.Upstream = nil
+
+	for _, role := range []string{roleControlPlane, roleWorker} {
+		m := testMachine("node-a", role, nil)
+		a := mustRenderSys(t, authCluster(versionContract, with), m, bundle, nil, sys)
+		b := mustRenderSys(t, authCluster(versionContract, without), m, bundle, nil, sys)
+
+		if a != b {
+			t.Errorf("%s: upstream changes the machine configuration", role)
+		}
+	}
+}
+
+func TestValidateAuthenticationUpstream(t *testing.T) {
+	ca := testCAPEM(t)
+	set := func(f func(*ichorv1alpha1.TalosClusterUpstreamIssuer)) error {
+		return ValidateAuthentication(authCluster(versionContract, upstreamAuth(f)))
+	}
+
+	for name, ok := range map[string]func(*ichorv1alpha1.TalosClusterUpstreamIssuer){
+		"nothing optional": nil,
+		"address and hosts": func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) {
+			u.Address = "dex.dex.svc.cluster.local:5556"
+			u.AdditionalHosts = []string{"keys.example.com", "token.example.com:8443", "[2001:db8::1]:443", "[2001:db8::1]"}
+		},
+		"a CA": func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) { u.CertificateAuthority = ca },
+	} {
+		if err := set(ok); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	for name, bad := range map[string]func(*ichorv1alpha1.TalosClusterUpstreamIssuer){
+		"certificateAuthority": func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) { u.CertificateAuthority = "not PEM" },
+		"certificateAuthority with a key": func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) {
+			u.CertificateAuthority = ca + "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+		},
+		"address": func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) { u.Address = "dex.example.com" },
+	} {
+		if err := set(bad); err == nil || !strings.Contains(err.Error(), strings.Fields(name)[0]) {
+			t.Errorf("%s: err = %v, want one naming the field", name, err)
+		}
+	}
+
+	for _, addr := range []string{"dex.example.com:0", "dex.example.com:65536", ":443", "https://dex.example.com:443"} {
+		if err := set(func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) { u.Address = addr }); err == nil {
+			t.Errorf("address %q accepted", addr)
+		}
+	}
+
+	for _, host := range []string{
+		"", "a.example.com/x", "https://a.example.com", "u@a.example.com", "a.example.com:", "a.example.com:x",
+		"a b", "2001:db8::1",
+	} {
+		err := set(func(u *ichorv1alpha1.TalosClusterUpstreamIssuer) { u.AdditionalHosts = []string{host} })
+		if err == nil || !strings.Contains(err.Error(), "additionalHosts") {
+			t.Errorf("additionalHosts %q: err = %v", host, err)
+		}
+	}
+}

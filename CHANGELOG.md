@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Features
+
+- **Sign in with your own OpenID Connect provider.** `TalosCluster.spec.authentication.ichor.upstream` (`name`, `issuerURL`, `clientID`, `address`, `additionalHosts`, `certificateAuthority`) lets Ichor's issuer hand the sign-in to an external provider; `IchorUser.spec.upstream` (`issuerURL`, `subject`) links an account to a user, also with `ichor edit user NAME --upstream-subject SUB`. Ichor still issues its own tokens, and passwords keep working ([guide](docs/guides/users-and-login/sign-in-with-your-provider.md)).
+- `ichor auth` commands and the other commands that reach the issuer take `--connect-to` and `--tls-server-name`, for an ichor-ui behind an access proxy; `ichor create kubeconfig` writes them into the kubeconfig.
+
 ### Fixes
 
 - **A finished shutdown no longer says the node is off.** After the node was powered on again, the completed operation still showed the message that it is shut down and stays off.

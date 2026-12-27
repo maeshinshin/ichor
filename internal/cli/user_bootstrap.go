@@ -126,10 +126,11 @@ func createUserWithPassword(ctx context.Context, k client.Client, ns string, spe
 		Spec: ichorv1alpha1.IchorUserSpec{DisplayName: spec.DisplayName, Email: spec.Email, Roles: spec.Roles},
 	}
 
-	// A user a failed run left without a credential entry is finished below, never reset.
+	// A user without a password (a failed run, or an upstream-only sign-in) is finished below, never reset. The
+	// new entry replaces the old one, so it ends the sessions that one held.
 	if err := createRetrying(ctx, k, u, progress); err != nil {
 		switch {
-		case apierrors.IsAlreadyExists(err) && len(sec.Data[spec.Name]) == 0:
+		case apierrors.IsAlreadyExists(err) && !hasPassword(sec.Data[spec.Name]):
 		case apierrors.IsAlreadyExists(err):
 			return fmt.Errorf("user %q already exists; use `ichor user set-password` (as an admin) to change its password", spec.Name)
 		default:

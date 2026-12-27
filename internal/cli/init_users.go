@@ -255,7 +255,20 @@ func checkAuthenticationAccess(ctx context.Context, k client.Client, ns string) 
 	return nil
 }
 
-// adminState reports whether the IchorUser name and its entry in the credentials Secret exist.
+// hasPassword reports whether a credentials entry holds a password. A user who signs in only through the upstream
+// provider has an entry with an empty hash. An unreadable entry counts, so that it is never overwritten.
+func hasPassword(entry []byte) bool {
+	c, err := ichorauth.ParseCredential(entry)
+
+	return len(entry) > 0 && (err != nil || c.Hash != "")
+}
+
+// canSignIn reports whether u has a password, or a link it has signed in with, given its credentials entry.
+func canSignIn(u *ichorv1alpha1.IchorUser, entry []byte) bool {
+	return hasPassword(entry) || (u.Spec.Upstream != nil && len(entry) > 0)
+}
+
+// adminState reports whether the IchorUser name exists and can sign in, or has a password without a user.
 func adminState(ctx context.Context, k client.Reader, ns, name string) (user, credential bool, err error) {
 	var u ichorv1alpha1.IchorUser
 
@@ -270,7 +283,7 @@ func adminState(ctx context.Context, k client.Reader, ns, name string) (user, cr
 
 	switch err := k.Get(ctx, types.NamespacedName{Namespace: ns, Name: ichorauth.CredentialsSecretName}, &sec); {
 	case err == nil:
-		credential = len(sec.Data[name]) > 0
+		credential = canSignIn(&u, sec.Data[name])
 	case !apierrors.IsNotFound(err):
 		return false, false, fmt.Errorf("sign-in: reading the credentials Secret: %w", err)
 	}
@@ -279,8 +292,8 @@ func adminState(ctx context.Context, k client.Reader, ns, name string) (user, cr
 }
 
 // signInUnfinished is the evidence of a part-failed sign-in run on an ichor-ui that has users on: no IchorUser
-// holds the admin role at all (whatever its name), the credentials Secret is missing, or no admin has an entry
-// in it (nobody can sign in).
+// holds the admin role at all (whatever its name), the credentials Secret is missing, or no admin has a password
+// in it or has signed in through the upstream provider.
 func signInUnfinished(ctx context.Context, k client.Reader, ns string) (bool, error) {
 	var users ichorv1alpha1.IchorUserList
 	if err := k.List(ctx, &users, client.InNamespace(ns)); err != nil {
@@ -299,7 +312,9 @@ func signInUnfinished(ctx context.Context, k client.Reader, ns string) (bool, er
 		return false, fmt.Errorf("sign-in: reading the credentials Secret: %w", err)
 	}
 
-	return err != nil || !slices.ContainsFunc(admins, func(u ichorv1alpha1.IchorUser) bool { return len(sec.Data[u.Name]) > 0 }), nil
+	return err != nil || !slices.ContainsFunc(admins, func(u ichorv1alpha1.IchorUser) bool {
+		return canSignIn(&u, sec.Data[u.Name])
+	}), nil
 }
 
 // ensureAdmin makes the first administrator whole and returns the generated password, or "" when the

@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'preact/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ArrowLeftIcon } from 'lucide-preact'
-import { postLogin, ticketFromSearch } from '@/lib/login'
+import { postLogin, postUpstreamStart, ticketFromSearch, upstreamName } from '@/lib/login'
 import { SignIn } from '@/pages/SignIn'
 import { t } from '@/lib/i18n'
 
@@ -10,7 +11,19 @@ import { t } from '@/lib/i18n'
 // /oidc/login and follows the redirect_uri that comes back (the CLI's loopback callback).
 export function Login() {
   const ticket = ticketFromSearch(window.location.search)
-  if (ticket) return <SignIn ichor oidc={null} signIn={async (f) => window.location.assign(await postLogin(ticket, f))} />
+  const [upstream, setUpstream] = useState<string>()
+  useEffect(() => {
+    if (ticket) void upstreamName().then(setUpstream)
+  }, [ticket])
+  if (ticket)
+    return (
+      <SignIn
+        ichor
+        oidc={null}
+        upstream={upstream ? { name: upstream, start: async () => window.location.assign(await postUpstreamStart(ticket)) } : undefined}
+        signIn={async (f) => window.location.assign(await postLogin(ticket, f))}
+      />
+    )
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
       <Card>

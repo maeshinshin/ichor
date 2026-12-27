@@ -7,7 +7,9 @@
 
 // A sign-in choice from /auth/config: 'oidc' is the external IdP,
 // 'ichor' is ichor-ui's own issuer.
-export type AuthProvider = { id: string; issuer: string; clientId: string }
+// upstream is the display name of the external provider Ichor's issuer hands the sign-in to; the
+// server sends it on the ichor provider only, while an upstream is configured.
+export type AuthProvider = { id: string; issuer: string; clientId: string; upstream?: string }
 export type AuthConfig = { enabled: boolean; providers: AuthProvider[] }
 
 // The redirect URI each provider has registered: the issuer's UI client takes /auth/callback, the
@@ -68,7 +70,7 @@ export function tokenUsable(token: string | null, nowMs: number): boolean {
 
 const KEY = 'ichor.idToken'
 const REFRESH = 'ichor.refresh'
-const PENDING = 'ichor.oidcPending'
+export const PENDING = 'ichor.oidcPending'
 
 // sessionStorage: gone when the tab closes, and a failure to use it just means
 // logging in again.

@@ -15,11 +15,37 @@ import { t } from '@/lib/i18n'
 // only part that leaves the page). The same card is the SPA's sign-in and the /login?ticket= page
 // the CLI's browser flow lands on; `signIn` is what differs. The password lives only in this form's
 // state and the request body: never in a URL, storage or a log, and a failed attempt clears it.
-export function SignIn({ ichor, oidc, signIn }: { ichor: boolean; oidc: AuthProvider | null; signIn: (f: { username: string; password: string }) => Promise<void> }) {
+// upstream is the external provider Ichor's issuer hands the sign-in to, when configured: its display
+// name and the start that navigates the page to it. A start that succeeds leaves the page, so the
+// button stays disabled after it.
+export function SignIn({
+  ichor,
+  oidc,
+  upstream,
+  signIn,
+}: {
+  ichor: boolean
+  oidc: AuthProvider | null
+  upstream?: { name: string; start: () => Promise<void> }
+  signIn: (f: { username: string; password: string }) => Promise<void>
+}) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [upstreamBusy, setUpstreamBusy] = useState(false)
   const [error, setError] = useState('')
+
+  async function startUpstream() {
+    if (!upstream || upstreamBusy) return
+    setUpstreamBusy(true)
+    setError('')
+    try {
+      await upstream.start()
+    } catch (err) {
+      setError(t(err instanceof LoginError ? err.key : 'login.unavailable'))
+      setUpstreamBusy(false)
+    }
+  }
 
   async function submit(e: Event) {
     e.preventDefault()
@@ -61,7 +87,7 @@ export function SignIn({ ichor, oidc, signIn }: { ichor: boolean; oidc: AuthProv
               </FieldGroup>
             </form>
           )}
-          {ichor && oidc && <Separator />}
+          {ichor && (oidc || upstream) && <Separator />}
           {oidc && (
             <Button
               className="w-full"
@@ -70,6 +96,12 @@ export function SignIn({ ichor, oidc, signIn }: { ichor: boolean; oidc: AuthProv
             >
               <KeyRoundIcon data-icon="inline-start" aria-hidden="true" />
               {t('signin.oidc')}
+            </Button>
+          )}
+          {upstream && (
+            <Button className="w-full" variant="outline" disabled={upstreamBusy} onClick={startUpstream}>
+              <KeyRoundIcon data-icon="inline-start" aria-hidden="true" />
+              {t('signin.upstream', { name: upstream.name })}
             </Button>
           )}
           {error && <ErrorAlert title={t('app.signInFailed')} detail={error} />}

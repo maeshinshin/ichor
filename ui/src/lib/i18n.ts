@@ -906,6 +906,7 @@ export const en = {
   'capture.start': 'Start capture',
   'signin.title': 'Sign in to Ichor',
   'signin.oidc': 'Sign in with your identity provider',
+  'signin.upstream': 'Sign in with {name}',
 
   'login.description': 'Enter your Ichor user name and password.',
   'login.username': 'User name',

@@ -20,7 +20,7 @@ import { PatchList } from '@/pages/PatchList'
 import { Login } from '@/pages/Login'
 import { Placeholder } from '@/pages/Placeholder'
 import { SignIn } from '@/pages/SignIn'
-import { passwordSignIn } from '@/lib/login'
+import { passwordSignIn, startUpstreamSignIn } from '@/lib/login'
 import { Users } from '@/pages/Users'
 import { Settings } from '@/pages/Settings'
 import { StorageList } from '@/pages/StorageList'
@@ -112,7 +112,8 @@ function Authenticated({ path }: { path: string }) {
   if (login.state === 'choose') {
     const ichor = login.providers.find((p) => p.id === 'ichor')
     const oidc = login.providers.find((p) => p.id === 'oidc') ?? null
-    return <SignIn ichor={!!ichor} oidc={oidc} signIn={async (f) => { await passwordSignIn(ichor!, f); login.signedIn() }} />
+    const upstream = ichor?.upstream ? { name: ichor.upstream, start: () => startUpstreamSignIn(ichor) } : undefined
+    return <SignIn ichor={!!ichor} oidc={oidc} upstream={upstream} signIn={async (f) => { await passwordSignIn(ichor!, f); login.signedIn() }} />
   }
   if (who.me?.mustChangePassword) return <MustChangePassword />
 

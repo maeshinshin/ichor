@@ -2,7 +2,7 @@
 // /login?ticket=..., this page posts {ticket, username, password} to /oidc/login and follows the
 // redirect_uri it answers. Pure helpers only; the password never reaches a log, a URL or storage.
 import type { Key } from './i18n.ts'
-import { buildAuthUrl, discover, exchangeCode, idTokenClaims, pkceChallenge, randomString, redirectUriFor, storedToken, type AuthConfig, type AuthProvider, type Discovery } from './oidc.ts'
+import { buildAuthUrl, discover, exchangeCode, idTokenClaims, PENDING, pkceChallenge, randomString, redirectUriFor, storedToken, type AuthConfig, type AuthProvider, type Discovery } from './oidc.ts'
 
 export function ticketFromSearch(search: string): string {
   return new URLSearchParams(search).get('ticket') ?? ''
@@ -26,12 +26,12 @@ export function loginErrorKey(status: number): Key {
 }
 
 // redirectTarget reads the answer of /oidc/login. Only an http(s) URL is followed.
-export function redirectTarget(body: unknown): string | null {
+export function redirectTarget(body: unknown, protocols: string[] = ['https:', 'http:']): string | null {
   const u = (body as { redirect_uri?: unknown } | null)?.redirect_uri
   if (typeof u !== 'string') return null
   try {
     const p = new URL(u)
-    return p.protocol === 'https:' || p.protocol === 'http:' ? p.toString() : null
+    return protocols.includes(p.protocol) ? p.toString() : null
   } catch {
     return null
   }
@@ -63,7 +63,9 @@ export class LoginError extends Error {
   }
 }
 
-export async function passwordSignIn(cfg: AuthProvider, f: { username: string; password: string }): Promise<void> {
+// requestTicket asks the issuer's authorize endpoint for a ticket as JSON, with the PKCE verifier,
+// state and nonce of this sign-in. Shared by the password sign-in and the upstream sign-in.
+async function requestTicket(cfg: AuthProvider) {
   const redirectUri = redirectUriFor(cfg.id, window.location.origin)
   const verifier = randomString()
   const state = randomString()
@@ -79,7 +81,11 @@ export async function passwordSignIn(cfg: AuthProvider, f: { username: string; p
     throw new LoginError('login.unavailable')
   }
   if (typeof ticket !== 'string' || !ticket) throw new LoginError('login.unavailable')
+  return { d, redirectUri, verifier, state, nonce, ticket }
+}
 
+export async function passwordSignIn(cfg: AuthProvider, f: { username: string; password: string }): Promise<void> {
+  const { d, redirectUri, verifier, state, nonce, ticket } = await requestTicket(cfg)
   const target = await postLogin(ticket, f)
   const back = new URL(target)
   if (back.origin + back.pathname !== redirectUri || back.searchParams.get('state') !== state) throw new LoginError('login.unavailable')
@@ -89,6 +95,42 @@ export async function passwordSignIn(cfg: AuthProvider, f: { username: string; p
     await exchangeCode(d, cfg, code, verifier, nonce)
   } catch {
     throw new LoginError('login.unavailable')
+  }
+}
+
+// postUpstreamStart posts the ticket to /oidc/upstream/start and returns the external provider's
+// URL it answers. Only an https URL is followed. A 401 cannot happen here, so any other 4xx is an
+// expired ticket.
+export async function postUpstreamStart(ticket: string): Promise<string> {
+  let res: Response
+  try {
+    res = await fetch('/oidc/upstream/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) })
+  } catch {
+    throw new LoginError('login.unavailable')
+  }
+  if (!res.ok) throw new LoginError(res.status === 429 || res.status >= 500 ? loginErrorKey(res.status) : 'login.expired')
+  const target = redirectTarget(await res.json().catch(() => null), ['https:'])
+  if (!target) throw new LoginError('login.unavailable')
+  return target
+}
+
+// startUpstreamSignIn starts a sign-in with the external provider: it stores the pending login as
+// the ichor provider's, as startLogin does, so the code the provider's round trip ends with
+// (Ichor's own code) is exchanged on /auth/callback like any other.
+export async function startUpstreamSignIn(cfg: AuthProvider): Promise<void> {
+  const { verifier, state, nonce, ticket } = await requestTicket(cfg)
+  const target = await postUpstreamStart(ticket)
+  sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state, nonce, provider: cfg.id }))
+  window.location.assign(target)
+}
+
+// upstreamName is the display name of the external provider, from /auth/config. Any failure means
+// no upstream button: the password form stays.
+export async function upstreamName(): Promise<string | undefined> {
+  try {
+    return ((await (await fetch('/auth/config')).json()) as AuthConfig).providers?.find((p) => p.id === 'ichor')?.upstream
+  } catch {
+    return undefined
   }
 }
 

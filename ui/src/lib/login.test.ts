@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LoginError, loginBody, loginErrorKey, loginReady, passwordSignIn, redirectTarget, signInAgain, ticketFromSearch } from './login.ts'
+import { LoginError, loginBody, loginErrorKey, loginReady, passwordSignIn, postUpstreamStart, redirectTarget, signInAgain, startUpstreamSignIn, ticketFromSearch, upstreamName } from './login.ts'
 import { en } from './i18n.ts'
 import { base64url, redirectUriFor, storedToken, type AuthProvider } from './oidc.ts'
 
@@ -49,7 +49,8 @@ function stubSignIn(answers: Record<string, (init?: RequestInit, url?: string) =
   const calls: string[] = []
   const stubs: Record<string, unknown> = {
     sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
-    window: { location: { origin: 'https://ui.example' } },
+    // A navigation is recorded in the calls, as 'navigate URL', so a test can see where the page went.
+    window: { location: { origin: 'https://ui.example', assign: (u: string) => void calls.push(`navigate ${u}`) } },
     fetch: async (url: string, init?: RequestInit) => {
       const key = new URL(url, 'https://ui.example').pathname
       calls.push(key)
@@ -171,4 +172,78 @@ test('signing in again fails, for the caller to sign out, without an ichor provi
 
   stubSignIn({ '/auth/config': () => json({ enabled: true, providers: [ichor] }) })
   await assert.rejects(signInAgain('pw'), LoginError)
+})
+
+test('the upstream start posts the ticket as JSON and returns the provider URL', async () => {
+  stubSignIn({
+    '/oidc/upstream/start': (init) => {
+      assert.equal((init!.headers as Record<string, string>)['Content-Type'], 'application/json')
+      assert.deepEqual(JSON.parse(init!.body as string), { ticket: 't1' })
+      return json({ redirect_uri: 'https://idp.example/authorize?x=1' })
+    },
+  })
+  assert.equal(await postUpstreamStart('t1'), 'https://idp.example/authorize?x=1')
+})
+
+test('the upstream start follows only an https URL', async () => {
+  for (const redirect of ['http://idp.example/authorize', 'javascript:alert(1)']) {
+    stubSignIn({ '/oidc/upstream/start': () => json({ redirect_uri: redirect }) })
+    await assert.rejects(postUpstreamStart('t1'), (e: unknown) => e instanceof LoginError && e.key === 'login.unavailable')
+  }
+})
+
+test('a refused upstream start maps to the card messages: 4xx is expired, 429 rate limited, 5xx and no answer unavailable', async () => {
+  for (const [status, key] of [[400, 'login.expired'], [404, 'login.expired'], [429, 'login.rateLimited'], [500, 'login.unavailable'], [503, 'login.unavailable']] as const) {
+    stubSignIn({ '/oidc/upstream/start': () => json({ error: 'x' }, status) })
+    await assert.rejects(postUpstreamStart('t1'), (e: unknown) => e instanceof LoginError && e.key === key)
+  }
+  stubSignIn({
+    '/oidc/upstream/start': () => {
+      throw new TypeError('network down')
+    },
+  })
+  await assert.rejects(postUpstreamStart('t1'), (e: unknown) => e instanceof LoginError && e.key === 'login.unavailable')
+})
+
+test('the upstream sign-in asks for a ticket with offline_access, stores the pending login as ichor and navigates to the provider', async () => {
+  let nonce = ''
+  let state = ''
+  const calls = stubSignIn({
+    '/.well-known/openid-configuration': discovery,
+    '/oidc/authorize': (init, url) => {
+      assert.equal((init?.headers as Record<string, string>).Accept, 'application/json')
+      const q = new URL(url!).searchParams
+      assert.ok(q.get('scope')!.split(' ').includes('offline_access'))
+      nonce = q.get('nonce')!
+      state = q.get('state')!
+      return json({ ticket: 't1' })
+    },
+    '/oidc/upstream/start': (init) => {
+      assert.deepEqual(JSON.parse(init!.body as string), { ticket: 't1' })
+      return json({ redirect_uri: 'https://idp.example/authorize?state=p' })
+    },
+  })
+  await startUpstreamSignIn(ichor)
+  assert.deepEqual(calls, ['/.well-known/openid-configuration', '/oidc/authorize', '/oidc/upstream/start', 'navigate https://idp.example/authorize?state=p'])
+  const pending = JSON.parse(sessionStorage.getItem('ichor.oidcPending')!)
+  assert.ok(pending.verifier)
+  assert.deepEqual({ state: pending.state, nonce: pending.nonce, provider: pending.provider }, { state, nonce, provider: 'ichor' })
+})
+
+test('a failed ticket request starts nothing: no pending login and no navigation', async () => {
+  const calls = stubSignIn({ '/.well-known/openid-configuration': discovery, '/oidc/authorize': () => json({}, 500) })
+  await assert.rejects(startUpstreamSignIn(ichor), LoginError)
+  assert.equal(sessionStorage.getItem('ichor.oidcPending'), null)
+  assert.equal(calls.some((c) => c.startsWith('navigate')), false)
+})
+
+test('the login page reads the upstream name of the ichor provider, and nothing when it cannot', async () => {
+  stubSignIn({ '/auth/config': () => json({ enabled: true, providers: [{ ...ichor, upstream: 'Example SSO' }] }) })
+  assert.equal(await upstreamName(), 'Example SSO')
+  stubSignIn({ '/auth/config': () => json({ enabled: true, providers: [ichor] }) })
+  assert.equal(await upstreamName(), undefined)
+  stubSignIn({ '/auth/config': () => json({}, 500) })
+  assert.equal(await upstreamName(), undefined)
+  stubSignIn({})
+  assert.equal(await upstreamName(), undefined)
 })

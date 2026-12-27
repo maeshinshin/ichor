@@ -392,6 +392,18 @@ const (
 )
 
 var fingerprintUnaffecting = map[string]string{
+	"TalosClusterSpec.Authentication.Ichor.Upstream.Name": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+
+	"TalosClusterSpec.Authentication.Ichor.Upstream.IssuerURL": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+
+	"TalosClusterSpec.Authentication.Ichor.Upstream.ClientID": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+
+	"TalosClusterSpec.Authentication.Ichor.Upstream.Address": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+
+	"TalosClusterSpec.Authentication.Ichor.Upstream.AdditionalHosts": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+
+	"TalosClusterSpec.Authentication.Ichor.Upstream.CertificateAuthority": "ichor-ui reads upstream; Render does not (TestUpstreamIsNotRendered)",
+
 	"TalosMachineSpec.ApprovalState": "the approval gate acts before a render; Render does not read it",
 
 	"TalosMachineSpec.ApprovalDecision.Actor": reasonApproval,

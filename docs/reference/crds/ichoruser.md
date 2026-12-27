@@ -30,6 +30,9 @@ Version v1alpha1: has a `status` subresource.
 | `spec.displayName` | `string` | no | displayName is the human-readable name shown in the UI. |
 | `spec.email` | `string` | no | email is informational only; nothing is sent to it and it is not an identity. |
 | `spec.roles` | `[]string` | no | roles names the groups the user is in: each becomes the Kubernetes group ichor:\<role> (viewer, operator and admin are the built-in ones). |
+| `spec.upstream` | `object` | no | upstream links the user to one account of the upstream OIDC provider (TalosCluster spec.authentication.ichor.upstream), so that account can sign in as this user. Setting or changing it needs the update verb on ichorusers/password. |
+| `spec.upstream.issuerURL` | `string` | yes | issuerURL is the provider's issuer. |
+| `spec.upstream.subject` | `string` | yes | subject is the account's sub claim at that provider. |
 
 ### status
 

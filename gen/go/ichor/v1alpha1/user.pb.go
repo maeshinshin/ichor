@@ -45,6 +45,10 @@ type User struct {
 	// resource_version is the object's metadata.resourceVersion at the read; send it back as
 	// UpdateUserRequest.base_resource_version.
 	ResourceVersion string `protobuf:"bytes,9,opt,name=resource_version,json=resourceVersion,proto3" json:"resource_version,omitempty"`
+	// upstream_issuer and upstream_subject are spec.upstream, the linked account of the upstream OIDC
+	// provider; both empty when the user has no link.
+	UpstreamIssuer  string `protobuf:"bytes,10,opt,name=upstream_issuer,json=upstreamIssuer,proto3" json:"upstream_issuer,omitempty"`
+	UpstreamSubject string `protobuf:"bytes,11,opt,name=upstream_subject,json=upstreamSubject,proto3" json:"upstream_subject,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -138,6 +142,20 @@ func (x *User) GetCreatedAt() *timestamppb.Timestamp {
 func (x *User) GetResourceVersion() string {
 	if x != nil {
 		return x.ResourceVersion
+	}
+	return ""
+}
+
+func (x *User) GetUpstreamIssuer() string {
+	if x != nil {
+		return x.UpstreamIssuer
+	}
+	return ""
+}
+
+func (x *User) GetUpstreamSubject() string {
+	if x != nil {
+		return x.UpstreamSubject
 	}
 	return ""
 }
@@ -432,8 +450,11 @@ type UpdateUserRequest struct {
 	// base_resource_version is the User.resource_version the client's copy was read at. When set and the stored
 	// user has moved on, the write is refused with ABORTED; empty writes without the check.
 	BaseResourceVersion string `protobuf:"bytes,6,opt,name=base_resource_version,json=baseResourceVersion,proto3" json:"base_resource_version,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// upstream_subject links the user to this account of the configured upstream provider, whose issuer
+	// the server fills in. Unset keeps the link; empty removes it.
+	UpstreamSubject *string `protobuf:"bytes,7,opt,name=upstream_subject,json=upstreamSubject,proto3,oneof" json:"upstream_subject,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *UpdateUserRequest) Reset() {
@@ -504,6 +525,13 @@ func (x *UpdateUserRequest) GetDisabled() bool {
 func (x *UpdateUserRequest) GetBaseResourceVersion() string {
 	if x != nil {
 		return x.BaseResourceVersion
+	}
+	return ""
+}
+
+func (x *UpdateUserRequest) GetUpstreamSubject() string {
+	if x != nil && x.UpstreamSubject != nil {
+		return *x.UpstreamSubject
 	}
 	return ""
 }
@@ -913,7 +941,12 @@ type GetMyKubeconfigRequest struct {
 	// ca_file, when set, is added to the exec block as `--ca-file <path>` so the
 	// plugin trusts a private CA for the issuer (a path on the user's machine,
 	// not a secret). Empty adds nothing.
-	CaFile        string `protobuf:"bytes,1,opt,name=ca_file,json=caFile,proto3" json:"ca_file,omitempty"`
+	CaFile string `protobuf:"bytes,1,opt,name=ca_file,json=caFile,proto3" json:"ca_file,omitempty"`
+	// connect_to, when set, is added to the exec block as `--connect-to <host[:port]>`: the address the
+	// plugin dials instead of the issuer URL's.
+	ConnectTo string `protobuf:"bytes,2,opt,name=connect_to,json=connectTo,proto3" json:"connect_to,omitempty"`
+	// tls_server_name, when set, is added to the exec block as `--tls-server-name <name>`.
+	TlsServerName string `protobuf:"bytes,3,opt,name=tls_server_name,json=tlsServerName,proto3" json:"tls_server_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -951,6 +984,20 @@ func (*GetMyKubeconfigRequest) Descriptor() ([]byte, []int) {
 func (x *GetMyKubeconfigRequest) GetCaFile() string {
 	if x != nil {
 		return x.CaFile
+	}
+	return ""
+}
+
+func (x *GetMyKubeconfigRequest) GetConnectTo() string {
+	if x != nil {
+		return x.ConnectTo
+	}
+	return ""
+}
+
+func (x *GetMyKubeconfigRequest) GetTlsServerName() string {
+	if x != nil {
+		return x.TlsServerName
 	}
 	return ""
 }
@@ -1128,7 +1175,7 @@ var File_ichor_v1alpha1_user_proto protoreflect.FileDescriptor
 
 const file_ichor_v1alpha1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x19ichor/v1alpha1/user.proto\x12\x0eichor.v1alpha1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1bichor/v1alpha1/common.proto\"\xc9\x02\n" +
+	"\x19ichor/v1alpha1/user.proto\x12\x0eichor.v1alpha1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1bichor/v1alpha1/common.proto\"\x9d\x03\n" +
 	"\x04User\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
@@ -1141,7 +1188,10 @@ const file_ichor_v1alpha1_user_proto_rawDesc = "" +
 	"conditions\x129\n" +
 	"\n" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12)\n" +
-	"\x10resource_version\x18\t \x01(\tR\x0fresourceVersion\"\x12\n" +
+	"\x10resource_version\x18\t \x01(\tR\x0fresourceVersion\x12'\n" +
+	"\x0fupstream_issuer\x18\n" +
+	" \x01(\tR\x0eupstreamIssuer\x12)\n" +
+	"\x10upstream_subject\x18\v \x01(\tR\x0fupstreamSubject\"\x12\n" +
 	"\x10ListUsersRequest\"?\n" +
 	"\x11ListUsersResponse\x12*\n" +
 	"\x05users\x18\x01 \x03(\v2\x14.ichor.v1alpha1.UserR\x05users\"$\n" +
@@ -1155,14 +1205,16 @@ const file_ichor_v1alpha1_user_proto_rawDesc = "" +
 	"\x05email\x18\x03 \x01(\tR\x05email\x12\x14\n" +
 	"\x05roles\x18\x04 \x03(\tR\x05roles\">\n" +
 	"\x12CreateUserResponse\x12(\n" +
-	"\x04user\x18\x01 \x01(\v2\x14.ichor.v1alpha1.UserR\x04user\"\xc6\x01\n" +
+	"\x04user\x18\x01 \x01(\v2\x14.ichor.v1alpha1.UserR\x04user\"\x8b\x02\n" +
 	"\x11UpdateUserRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
 	"\x05email\x18\x03 \x01(\tR\x05email\x12\x14\n" +
 	"\x05roles\x18\x04 \x03(\tR\x05roles\x12\x1a\n" +
 	"\bdisabled\x18\x05 \x01(\bR\bdisabled\x122\n" +
-	"\x15base_resource_version\x18\x06 \x01(\tR\x13baseResourceVersion\">\n" +
+	"\x15base_resource_version\x18\x06 \x01(\tR\x13baseResourceVersion\x12.\n" +
+	"\x10upstream_subject\x18\a \x01(\tH\x00R\x0fupstreamSubject\x88\x01\x01B\x13\n" +
+	"\x11_upstream_subject\">\n" +
 	"\x12UpdateUserResponse\x12(\n" +
 	"\x04user\x18\x01 \x01(\v2\x14.ichor.v1alpha1.UserR\x04user\"'\n" +
 	"\x11DeleteUserRequest\x12\x12\n" +
@@ -1181,9 +1233,12 @@ const file_ichor_v1alpha1_user_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"S\n" +
 	"\x16RevokeSessionsResponse\x129\n" +
 	"\n" +
-	"not_before\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnotBefore\"1\n" +
+	"not_before\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnotBefore\"x\n" +
 	"\x16GetMyKubeconfigRequest\x12\x17\n" +
-	"\aca_file\x18\x01 \x01(\tR\x06caFile\"U\n" +
+	"\aca_file\x18\x01 \x01(\tR\x06caFile\x12\x1d\n" +
+	"\n" +
+	"connect_to\x18\x02 \x01(\tR\tconnectTo\x12&\n" +
+	"\x0ftls_server_name\x18\x03 \x01(\tR\rtlsServerName\"U\n" +
 	"\x17GetMyKubeconfigResponse\x12\x1e\n" +
 	"\n" +
 	"kubeconfig\x18\x01 \x01(\tR\n" +
@@ -1291,6 +1346,7 @@ func file_ichor_v1alpha1_user_proto_init() {
 		return
 	}
 	file_ichor_v1alpha1_common_proto_init()
+	file_ichor_v1alpha1_user_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

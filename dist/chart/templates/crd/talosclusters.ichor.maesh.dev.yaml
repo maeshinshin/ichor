@@ -159,6 +159,61 @@ spec:
                           enabled renders Ichor's issuer into the kube-apiserver. It needs the trust ConfigMap
                           ichor-oidc-trust (the controller publishes it); without it the render fails and says so.
                         type: boolean
+                      upstream:
+                        description: |-
+                          upstream hands the sign-in to one external OIDC provider: Ichor's issuer sends the browser
+                          there and then continues as the IchorUser linked to that account (IchorUser.spec.upstream).
+                          Ichor's own tokens, roles and the kube-apiserver's configuration do not change, and the field
+                          is not rendered into the machine configuration.
+                        properties:
+                          additionalHosts:
+                            description: |-
+                              additionalHosts are other hosts, as host or host:port, that the discovery document names for
+                              the token endpoint or the keys. ichor-ui sends requests only to the host of issuerURL and to
+                              these.
+                            items:
+                              maxLength: 259
+                              pattern: ^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?)(:[0-9]{1,5})?$
+                              type: string
+                            maxItems: 4
+                            type: array
+                            x-kubernetes-list-type: set
+                          address:
+                            description: |-
+                              address is the host:port to dial instead of the host of issuerURL. The TLS server name and the
+                              Host header stay those of the URL.
+                            maxLength: 259
+                            pattern: ^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?):[0-9]{1,5}$
+                            type: string
+                          certificateAuthority:
+                            description: |-
+                              certificateAuthority is the PEM bundle the provider's certificate is checked against, instead
+                              of the system roots.
+                            maxLength: 65536
+                            type: string
+                          clientID:
+                            description: clientID is the client registered at the
+                              provider.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                          issuerURL:
+                            description: |-
+                              issuerURL is the provider's issuer, an https URL without query or fragment. The discovery
+                              document must name exactly this issuer.
+                            maxLength: 253
+                            pattern: ^https://[^\s/?#@]+(/[^\s?#]*)?$
+                            type: string
+                          name:
+                            description: name is the label of the sign-in button.
+                            maxLength: 63
+                            minLength: 1
+                            type: string
+                        required:
+                        - clientID
+                        - issuerURL
+                        - name
+                        type: object
                       url:
                         description: url is the external https URL of ichor-ui. It
                           is the issuer (the iss claim of every token).

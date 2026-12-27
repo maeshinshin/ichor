@@ -190,7 +190,7 @@ func TestCredentialRoundTrip(t *testing.T) {
 	if ok, _, err := got.Verify(goodPassword); err != nil || !ok {
 		t.Fatalf("Verify after round trip: %v %v", ok, err)
 	}
-	for _, bad := range []string{`{}`, `{"v":2,"hash":"x"}`, `{"v":1}`, `nope`} {
+	for _, bad := range []string{`{}`, `{"v":2,"hash":"x"}`, `nope`} {
 		if _, err := ParseCredential([]byte(bad)); err == nil {
 			t.Errorf("ParseCredential(%q) accepted", bad)
 		}
@@ -216,6 +216,30 @@ func TestNamesAndRoles(t *testing.T) {
 	for _, r := range []string{"", "Admin", "ichor:admin", "system:masters", "-a", strings.Repeat("a", 32)} {
 		if ValidateRole(r) == nil {
 			t.Errorf("ValidateRole(%q) accepted", r)
+		}
+	}
+}
+
+// A user who only signs in through an upstream provider has an entry with no password.
+func TestParseCredentialAcceptsEmptyHash(t *testing.T) {
+	c, err := ParseCredential([]byte(`{"v":1,"hash":"","notBefore":"2026-10-27T12:00:00Z"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Hash != "" || c.NotBefore.IsZero() {
+		t.Fatalf("entry lost data: %+v", c)
+	}
+}
+
+func TestEmptyHashNeverVerifies(t *testing.T) {
+	c, err := ParseCredential([]byte(`{"v":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pw := range []string{"", goodPassword} {
+		match, rehash, err := c.Verify(pw)
+		if match || rehash || err == nil {
+			t.Errorf("Verify(%q) = %v, %v, %v; want no match and an error", pw, match, rehash, err)
 		}
 	}
 }

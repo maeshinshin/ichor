@@ -50,6 +50,22 @@ const (
 	TypRefresh = "ichor-refresh+jwt"
 	TypTicket  = "ichor-ticket+jwt"
 
+	// UpstreamSecretName is the Secret in the controller's namespace whose key UpstreamSecretKey holds the
+	// optional client secret of the upstream provider.
+	UpstreamSecretName = "ichor-upstream-oidc"
+	UpstreamSecretKey  = "client-secret"
+
+	// The typ values of an upstream sign-in: its code, its refresh token and the state cookie.
+	TypUpstreamCode    = "ichor-upstream-code+jwt"
+	TypUpstreamRefresh = "ichor-upstream-refresh+jwt"
+	TypUpstreamState   = "ichor-upstream-state+jwt"
+
+	// ClaimUpstream is the bool claim on the ID token of an upstream sign-in.
+	ClaimUpstream = "ichor_upstream"
+
+	// UpstreamCallbackPath is where the upstream provider redirects, below the issuer URL.
+	UpstreamCallbackPath = "/oidc/upstream/callback"
+
 	// SigningAlgorithm is the only algorithm the issuer uses.
 	SigningAlgorithm = "RS256"
 )
@@ -154,7 +170,8 @@ func (c Credential) MergePatch(name string) ([]byte, error) {
 	return json.Marshal(map[string]any{"data": map[string][]byte{name: raw}})
 }
 
-// ParseCredential reads a Secret value. The error never includes the value.
+// ParseCredential reads a Secret value. The error never includes the value. The hash is empty for a user
+// with no password (one who signs in through an upstream provider), and Verify never matches it.
 func ParseCredential(data []byte) (Credential, error) {
 	var c Credential
 	if err := json.Unmarshal(data, &c); err != nil {
@@ -162,9 +179,6 @@ func ParseCredential(data []byte) (Credential, error) {
 	}
 	if c.Version != CredentialVersion {
 		return Credential{}, fmt.Errorf("unsupported credential version %d", c.Version)
-	}
-	if c.Hash == "" {
-		return Credential{}, errors.New("credential entry has no hash")
 	}
 	return c, nil
 }

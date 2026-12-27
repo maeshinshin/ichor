@@ -484,6 +484,59 @@ type TalosClusterIchorIssuer struct {
 	// +kubebuilder:validation:Pattern=`^https://[^\s/?#@]+(/[^\s?#]*)?$`
 	// +required
 	URL string `json:"url"`
+
+	// upstream hands the sign-in to one external OIDC provider: Ichor's issuer sends the browser
+	// there and then continues as the IchorUser linked to that account (IchorUser.spec.upstream).
+	// Ichor's own tokens, roles and the kube-apiserver's configuration do not change, and the field
+	// is not rendered into the machine configuration.
+	// +optional
+	Upstream *TalosClusterUpstreamIssuer `json:"upstream,omitempty"`
+}
+
+// TalosClusterUpstreamIssuer is the external OIDC provider ichor-ui signs people in with (as
+// ichor-ui sees it). The redirect URI to register there is <ichor.url>/oidc/upstream/callback.
+type TalosClusterUpstreamIssuer struct {
+	// name is the label of the sign-in button.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +required
+	Name string `json:"name"`
+
+	// issuerURL is the provider's issuer, an https URL without query or fragment. The discovery
+	// document must name exactly this issuer.
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^https://[^\s/?#@]+(/[^\s?#]*)?$`
+	// +required
+	IssuerURL string `json:"issuerURL"`
+
+	// clientID is the client registered at the provider.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +required
+	ClientID string `json:"clientID"`
+
+	// address is the host:port to dial instead of the host of issuerURL. The TLS server name and the
+	// Host header stay those of the URL.
+	// +kubebuilder:validation:MaxLength=259
+	// +kubebuilder:validation:Pattern=`^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?):[0-9]{1,5}$`
+	// +optional
+	Address string `json:"address,omitempty"`
+
+	// additionalHosts are other hosts, as host or host:port, that the discovery document names for
+	// the token endpoint or the keys. ichor-ui sends requests only to the host of issuerURL and to
+	// these.
+	// +kubebuilder:validation:MaxItems=4
+	// +kubebuilder:validation:items:MaxLength=259
+	// +kubebuilder:validation:items:Pattern=`^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?)(:[0-9]{1,5})?$`
+	// +listType=set
+	// +optional
+	AdditionalHosts []string `json:"additionalHosts,omitempty"`
+
+	// certificateAuthority is the PEM bundle the provider's certificate is checked against, instead
+	// of the system roots.
+	// +kubebuilder:validation:MaxLength=65536
+	// +optional
+	CertificateAuthority string `json:"certificateAuthority,omitempty"`
 }
 
 // TalosClusterExternalIssuer is one external OIDC provider (as the kube-apiserver sees it).

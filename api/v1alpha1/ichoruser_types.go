@@ -46,6 +46,27 @@ type IchorUserSpec struct {
 	// disabled refuses every login and refresh for this user without deleting it.
 	// +optional
 	Disabled bool `json:"disabled,omitempty"`
+
+	// upstream links the user to one account of the upstream OIDC provider
+	// (TalosCluster spec.authentication.ichor.upstream), so that account can sign in as this user.
+	// Setting or changing it needs the update verb on ichorusers/password.
+	// +optional
+	Upstream *IchorUserUpstream `json:"upstream,omitempty"`
+}
+
+// IchorUserUpstream names one account of an upstream OIDC provider. Both values are compared exactly.
+type IchorUserUpstream struct {
+	// issuerURL is the provider's issuer.
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^https://[^\s/?#@]+(/[^\s?#]*)?$`
+	// +required
+	IssuerURL string `json:"issuerURL"`
+
+	// subject is the account's sub claim at that provider.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +required
+	Subject string `json:"subject"`
 }
 
 // Condition types written by the controller on IchorUser.status.conditions.

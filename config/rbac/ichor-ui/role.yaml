@@ -117,6 +117,14 @@ rules:
 - apiGroups:
   - ""
   resourceNames:
+  - ichor-upstream-oidc
+  resources:
+  - secrets
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resourceNames:
   - ichor-user-credentials
   resources:
   - secrets
@@ -127,11 +135,6 @@ rules:
   - ichor.maesh.dev
   resources:
   - ichorusers
-  verbs:
-  - get
-- apiGroups:
-  - ichor.maesh.dev
-  resources:
   - machinereclaims
   verbs:
   - get

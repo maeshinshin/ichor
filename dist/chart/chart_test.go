@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -906,9 +907,19 @@ func checkUIBackendRBACMatchesConfig(t *testing.T, release string, docs []map[st
 		rules, _ := configNS["rules"].([]any)
 		for _, r := range rules {
 			rm, _ := r.(map[string]any)
-			if !containsStr(rm["resources"], "ichorusers") && !containsStr(rm["resourceNames"], "ichor-user-credentials") {
-				kept = append(kept, r)
+			if containsStr(rm["resourceNames"], "ichor-user-credentials") ||
+				containsStr(rm["resourceNames"], "ichor-upstream-oidc") {
+				continue
 			}
+			// controller-gen merges ichorusers into the rule of another resource with the same verbs.
+			list, _ := rm["resources"].([]any)
+			resources := slices.DeleteFunc(slices.Clone(list), func(v any) bool { return v == "ichorusers" })
+			if len(resources) == 0 {
+				continue
+			}
+			kr := maps.Clone(rm)
+			kr["resources"] = resources
+			kept = append(kept, kr)
 		}
 		configNS = map[string]any{"rules": kept}
 	}

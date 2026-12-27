@@ -125,7 +125,10 @@ package uiapi
 // (a merge patch, never an update) after a SelfSubjectAccessReview as the caller:
 // get and patch on that name and no other, never update, create (the chart makes the Secret) or list.
 // The user CRs themselves are written as the caller, so the ServiceAccount needs nothing more on ichorusers.
-// +kubebuilder:rbac:groups=ichor.maesh.dev,namespace=ichor-system,resources=ichorusers,verbs=get
+// An upstream sign-in finds the user linked to the provider's account (list), and reads the provider's
+// optional client secret from one more Secret, by name, get only.
+// +kubebuilder:rbac:groups=ichor.maesh.dev,namespace=ichor-system,resources=ichorusers,verbs=get;list
+// +kubebuilder:rbac:groups="",namespace=ichor-system,resources=secrets,resourceNames=ichor-upstream-oidc,verbs=get
 // +kubebuilder:rbac:groups="",namespace=ichor-system,resources=secrets,resourceNames=ichor-user-credentials,verbs=get;patch
 
 // GetEffectiveConfig renders the kube-apiserver's authentication layer, which reads the

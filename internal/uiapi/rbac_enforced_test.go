@@ -279,15 +279,22 @@ var _ = Describe("ichor-ui generated RBAC", func() {
 		Expect(err).To(MatchError(apierrors.IsForbidden, "the ServiceAccount holds no update on TalosOperations"))
 	})
 
-	// The backend re-reads an IchorUser (get, no list) and patches one named Secret,
-	// the credentials store, and nothing else.
-	It("lets the backend read an IchorUser and patch only the credentials Secret", func() {
+	// The backend reads and lists IchorUsers in its own namespace and patches one named Secret,
+	// the credentials store; the upstream client secret it can only get.
+	It("lets the backend read IchorUsers and patch only the credentials Secret", func() {
 		u := &ichorv1alpha1.IchorUser{Name: "rbac-user", Namespace: testNamespace}
 		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, u))).To(Succeed())
 
 		Expect(saClient.Get(ctx, client.ObjectKeyFromObject(u), &ichorv1alpha1.IchorUser{})).To(Succeed())
-		err := saClient.List(ctx, &ichorv1alpha1.IchorUserList{}, client.InNamespace(testNamespace))
-		Expect(err).To(MatchError(apierrors.IsForbidden, "the backend cannot list IchorUsers"))
+		Expect(saClient.List(ctx, &ichorv1alpha1.IchorUserList{}, client.InNamespace(testNamespace))).To(Succeed())
+		err := saClient.List(ctx, &ichorv1alpha1.IchorUserList{})
+		Expect(err).To(MatchError(apierrors.IsForbidden, "the backend lists IchorUsers in its own namespace only"))
+
+		upstream := &corev1.Secret{Name: ichorauth.UpstreamSecretName, Namespace: testNamespace}
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, upstream))).To(Succeed())
+		Expect(saClient.Get(ctx, client.ObjectKeyFromObject(upstream), &corev1.Secret{})).To(Succeed())
+		err = saClient.Patch(ctx, upstream, client.RawPatch(types.MergePatchType, []byte(`{"data":{"a":"Yg=="}}`)))
+		Expect(err).To(MatchError(apierrors.IsForbidden, "the backend only reads the upstream client secret"))
 
 		store := &corev1.Secret{Name: ichorauth.CredentialsSecretName, Namespace: testNamespace}
 		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, store))).To(Succeed())

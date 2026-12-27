@@ -25,6 +25,9 @@ import (
 	"net/http"
 )
 
+// ichorProviderID is the id of Ichor's own issuer in /auth/config.
+const ichorProviderID = "ichor"
+
 // authConfig is ichor-ui's GET /auth/config: the enabled
 // flag plus the providers a client may log in to.
 type authConfig struct {
@@ -40,7 +43,7 @@ func (c authConfig) issuers() []string {
 	var out []string
 
 	for _, p := range c.Providers {
-		if p.ID == "ichor" {
+		if p.ID == ichorProviderID {
 			out = append([]string{p.Issuer}, out...)
 		} else {
 			out = append(out, p.Issuer)
@@ -103,7 +106,7 @@ func loginHint(err error) string {
 // uiBearerToken finds an ID token for audience ichor-ui in the login cache
 // for one of cfg's issuers and refreshes it when it is near expiry. The token
 // is only ever returned, never printed.
-func uiBearerToken(ctx context.Context, cfg authConfig, caFile string, stderr io.Writer) (string, error) {
+func uiBearerToken(ctx context.Context, cfg authConfig, caFile, connectTo string, stderr io.Writer) (string, error) {
 	issuers := cfg.issuers()
 	hint := ""
 
@@ -126,13 +129,30 @@ func uiBearerToken(ctx context.Context, cfg authConfig, caFile string, stderr io
 		return "", err
 	}
 
+	// --connect-to is the address of ichor-ui, so only Ichor's own issuer is dialled there.
+	own := ""
+
+	for _, p := range cfg.Providers {
+		if p.ID == ichorProviderID {
+			own = p.Issuer
+		}
+	}
+
 	for _, iss := range issuers {
 		for _, e := range entries {
 			if e.Audience != uiAudience || !sameIssuer(e.Issuer, iss) {
 				continue
 			}
 
-			f := &authFlow{Issuer: e.Issuer, ClientID: e.ClientID, Audience: uiAudience, Dir: dir, Stderr: stderr, HTTP: hc}
+			client := hc
+
+			if connectTo != "" && iss == own {
+				if client, err = issuerHTTPClient(e.Issuer, caFile, connectTo, ""); err != nil {
+					return "", &oidcLoginError{issuer: iss, cause: fmt.Sprintf(" (%v)", err)}
+				}
+			}
+
+			f := &authFlow{Issuer: e.Issuer, ClientID: e.ClientID, Audience: uiAudience, Dir: dir, Stderr: stderr, HTTP: client}
 
 			got, err := f.ensure(ctx, false)
 			if err != nil {

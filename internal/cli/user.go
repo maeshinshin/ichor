@@ -76,7 +76,7 @@ var userOpts userFlags
 // addUserFlags registers the flags every command that calls UserService on ichor-ui shares.
 func addUserFlags(fs *pflag.FlagSet) {
 	fs.StringVar(&authOpts.issuer, "issuer", os.Getenv("ICHOR_ISSUER"), "external https URL of ichor-ui, which is Ichor's OIDC issuer (env ICHOR_ISSUER)")
-	addCAFileFlag(fs)
+	addIssuerDialFlags(fs)
 }
 
 func init() {

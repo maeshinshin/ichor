@@ -48,6 +48,9 @@ var authOpts struct {
 	audience  string
 	noBrowser bool
 	caFile    string
+
+	connectTo     string
+	tlsServerName string
 }
 
 var authCmd = &cobra.Command{
@@ -137,7 +140,7 @@ func addAuthFlags(fs *pflag.FlagSet) {
 	fs.StringVar(&authOpts.issuer, "issuer", os.Getenv("ICHOR_ISSUER"), "Ichor OIDC issuer URL, the external https URL of ichor-ui (required; env ICHOR_ISSUER)")
 	fs.StringVar(&authOpts.clientID, "client-id", defaultAuthClient, "OIDC client id")
 	fs.StringVar(&authOpts.audience, "audience", defaultAuthAudience, "token audience: ichor-kube (the kube-apiserver, default; `ichor auth login` once lets kubectl run without a terminal) or ichor-ui (ichor-ui itself)")
-	addCAFileFlag(fs)
+	addIssuerDialFlags(fs)
 }
 
 func init() {
@@ -168,7 +171,7 @@ func newAuthFlowFor(cmd *cobra.Command, audience string, openBrowserToo bool) (*
 		return nil, err
 	}
 
-	hc, err := authHTTPClient(authOpts.caFile)
+	hc, err := issuerHTTPClient(authOpts.issuer, authOpts.caFile, authOpts.connectTo, authOpts.tlsServerName)
 	if err != nil {
 		return nil, err
 	}

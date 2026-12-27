@@ -88,6 +88,8 @@ type apiOptions struct {
 	// TLSServerName is the name on ichor-ui's certificate the tunnel verifies
 	// it against; empty means the Service's DNS name.
 	TLSServerName string
+	// ConnectTo is where ichor-ui's issuer requests are dialled instead of the issuer URL's own address.
+	ConnectTo string
 }
 
 // overrideOf is the request field the --override flag fills; nil when off. The field's presence is the
@@ -181,6 +183,7 @@ func addAPIFlags(cmd *cobra.Command) {
 		"PEM file of the CA that signed ichor-ui's serving certificate, when ichor-ui serves TLS (env "+caFileEnv+")")
 	f.StringVar(&apiOpts.TLSServerName, "tls-server-name", "",
 		"name on ichor-ui's serving certificate, when it is not the Service's DNS name (<service>.<namespace>.svc)")
+	addConnectToFlag(f, &apiOpts.ConnectTo)
 	f.BoolVar(&apiOpts.Override, "override", false,
 		"incident only: override a safety check (reset a node, restore etcd, reboot or shut down the last worker, an upgrade the compatibility table refuses); "+
 			"needs the override RBAC verb on the resource; implies --local")
@@ -444,7 +447,7 @@ func dialBackend(ctx context.Context, opts apiOptions, deps apiDeps) (*apiClient
 	}
 
 	if cfg := fetchAuthConfig(dctx, h, base); cfg.Enabled {
-		token, err := uiBearerToken(dctx, cfg, opts.CAFile, deps.Stderr)
+		token, err := uiBearerToken(dctx, cfg, opts.CAFile, opts.ConnectTo, deps.Stderr)
 		if err != nil {
 			stop()
 

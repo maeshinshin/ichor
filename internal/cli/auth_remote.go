@@ -36,10 +36,14 @@ import (
 // caFileEnv names the environment variable behind --ca-file.
 const caFileEnv = "ICHOR_CA_FILE"
 
-// addCAFileFlag registers --ca-file (env ICHOR_CA_FILE) on a flag set. The
-// CA is public: it only lets the CLI trust an issuer whose certificate a
+// addIssuerDialFlags registers how the CLI reaches and verifies the issuer:
+// --ca-file (env ICHOR_CA_FILE), --connect-to and --tls-server-name. The CA
+// is public: it only lets the CLI trust an issuer whose certificate a
 // private CA signed.
-func addCAFileFlag(fs *pflag.FlagSet) {
+func addIssuerDialFlags(fs *pflag.FlagSet) {
+	addConnectToFlag(fs, &authOpts.connectTo)
+	fs.StringVar(&authOpts.tlsServerName, "tls-server-name", "",
+		"another name the issuer's TLS certificate may carry, checked against --ca-file only; with --connect-to the default is its HOST")
 	fs.StringVar(&authOpts.caFile, "ca-file", os.Getenv(caFileEnv),
 		"PEM file of the CA that signed the issuer's TLS certificate, added to the system roots (env "+caFileEnv+")")
 }
@@ -56,7 +60,7 @@ func authHTTPClient(caFile string) (*http.Client, error) {
 		return nil, fmt.Errorf("reading --ca-file: %w", err)
 	}
 
-	pool, err := x509.SystemCertPool()
+	pool, err := systemCertPool()
 	if err != nil || pool == nil {
 		pool = x509.NewCertPool()
 	}

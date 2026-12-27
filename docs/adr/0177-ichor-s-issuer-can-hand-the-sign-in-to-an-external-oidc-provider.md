@@ -1,6 +1,6 @@
 # 0177. Ichor's issuer can hand the sign-in to an external OIDC provider
 
-Status: Proposed · Date: 2026-12-27 · Design section: Trust, ichor-ui, CLI · Builds on: 0058, 0094
+Status: Accepted · Date: 2026-12-27 · Design section: Trust, ichor-ui, CLI · Builds on: 0058, 0094
 
 Decided: A person can sign in to Ichor with an account of an external OIDC provider and still gets Ichor's own tokens. Ichor's issuer sends the browser to the provider, checks the answer on the server, and continues its normal flow as the `IchorUser` that an administrator linked to that account. The kube-apiserver, the per-user kubeconfig, refresh and roles do not change. `ichor auth` commands and the kubeconfig they write can dial another address than the issuer URL (`--connect-to`).
 
@@ -29,7 +29,7 @@ Any provider that follows OpenID Connect Discovery and the authorization code fl
 
 A client secret is optional. When the Secret `ichor-upstream-oidc` in the controller's namespace has a key `client-secret`, ichor-ui sends it, in the way the discovery document's `token_endpoint_auth_methods_supported` allows (the header when both are); without it the client is public. PKCE (S256) is always used. The Secret's name is fixed, so ichor-ui's Role names that one Secret.
 
-Changing the field needs the existing `update` on `talosclusters/authentication`. The field is not rendered into the machine configuration, so it restarts no API server. ichor-ui reads it with the 10 second cache the users have, so it needs no restart either; it uses the TalosCluster whose `ichor.url` is its own `--external-url`. The redirect URI to register at the provider is `<ichor.url>/oidc/upstream/callback`.
+Changing the field needs the existing `update` on `talosclusters/authentication`. The field is not rendered into the machine configuration, so it restarts no API server. ichor-ui reads it with the 10 second cache the users have, so it needs no restart either; it uses the TalosCluster whose `ichor.enabled` is true and whose `ichor.url` is its own `--external-url`. The redirect URI to register at the provider is `<ichor.url>/oidc/upstream/callback`.
 
 ichor-ui does not contact the provider at startup. While the provider is down only its button fails; the password sign-in stays.
 
@@ -48,7 +48,7 @@ The link is set with `ichor edit user NAME --upstream-subject SUB` (empty remove
 3. The provider answers to `GET /oidc/upstream/callback`. ichor-ui compares `state` with the cookie, which ties the answer to the browser that started, clears the cookie, exchanges the code, and verifies the ID token: signature, issuer, audience, expiry, nonce.
 4. It finds the linked user, applies the same `disabled` and `notBefore` rules as a password sign-in, spends the ticket, and redirects with Ichor's own authorization code.
 
-Both endpoints have the rate limit of the others, and requests to the provider time out after 10 seconds. A POST with a JSON body cannot be sent by a link or by another site, so nobody can start a sign-in for someone else: without this, a link could deliver a victim's code to a program that listens on the victim's own machine.
+Both endpoints have the rate limit of the others, and requests to the provider time out after 10 seconds. A POST with a JSON body cannot be sent by a link or by another site, so a sign-in needs a click on Ichor's own sign-in page. A link to that page can still carry someone else's ticket: after the click the code goes to the redirect address of that ticket, which is ichor-ui, where the state does not match, or a port of the person's own machine.
 
 The provider's tokens are dropped after step 3. There is no server-side session; ADR 0058's reason to refuse one stands, and the cookie only lives for the round trip.
 
@@ -62,13 +62,13 @@ A user who has only a link has no password. Their entry in `ichor-user-credentia
 
 ### 5. Network
 
-While `upstream` is set the controller keeps an egress rule for ichor-ui in the policy that already holds the one for `--oidc-issuer`. ichor-ui's Role gains `list` on `ichorusers` and `get` on the Secret `ichor-upstream-oidc`. An `address` that names a Service (`NAME.NAMESPACE.svc…`) becomes `toServices`; Cilium applies ports after the Service translation and the controller cannot read Services of other namespaces, so this rule names no port. Any other host, and each of `additionalHosts`, becomes the existing `toFQDNs` or CIDR rule with its port.
+While `upstream` is set the controller keeps an egress rule for ichor-ui in the policy that already holds the one for `--oidc-issuer`. ichor-ui's Role gains `list` on `ichorusers` and `get` on the Secret `ichor-upstream-oidc`. An `address` that names a Service (`NAME.NAMESPACE.svc…`) becomes `toServices`; Cilium applies ports after the Service translation and the controller cannot read Services of other namespaces, so this rule names no port. A Service of the cluster named by `issuerURL` or in `additionalHosts` is treated the same way. Any other host becomes the existing `toFQDNs` or CIDR rule with its port.
 
 ### 6. The CLI
 
 Every command that talks to the issuer takes `--connect-to HOST[:PORT]` (env `ICHOR_CONNECT_TO`) and `--tls-server-name`. On the commands that reach ichor-ui through a port-forward `--tls-server-name` already names the certificate of the tunnel and keeps that meaning. The CLI's own requests then go to that address with the issuer's Host header, over https only and past any HTTP proxy. The issuer string, and so the token and its cache entry, stays the same. The browser still opens the issuer URL.
 
-The certificate must be valid for the issuer's host, or for `--tls-server-name`, or for HOST. When it is not checked against the issuer's host, only `--ca-file` is trusted and not the system roots: a public certificate for some other name proves nothing about ichor-ui, and the refresh token goes there. There is no way to skip the check.
+The certificate must be valid for the issuer's host, or for `--tls-server-name`, or, without that flag, for HOST. When it is not checked against the issuer's host, only `--ca-file` is trusted and not the system roots: a public certificate for some other name proves nothing about ichor-ui, and the refresh token goes there. There is no way to skip the check.
 
 `ichor create kubeconfig` sends both values with the request, as it does `--ca-file`, and the server writes them into the exec block. An older server does not know them, so the CLI checks that the answer has them and fails otherwise.
 

@@ -5,6 +5,8 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+
+	"github.com/maeshinshin/ichor/pkg/ichorauth"
 )
 
 // internalAudience is the aud of codes, tickets and refresh tokens. No consumer
@@ -24,12 +26,20 @@ type authRequest struct {
 	TokenAudience string `json:"token_aud"`
 }
 
+// codeClaims is the authorization code. Upstream is set, and the typ differs, for an upstream sign-in.
+type codeClaims struct {
+	authRequest
+	Upstream *UpstreamLink `json:"upstream,omitempty"`
+}
+
 type refreshClaims struct {
 	ClientID      string `json:"client_id"`
 	Scope         string `json:"scope"`
 	TokenAudience string `json:"token_aud"`
 	// Family ties a token to its rotation chain; empty on a token issued before rotation existed.
 	Family string `json:"fam,omitempty"`
+	// Upstream is the link an upstream sign-in was made with; nil for a password sign-in.
+	Upstream *UpstreamLink `json:"upstream,omitempty"`
 }
 
 type idClaims struct {
@@ -38,6 +48,8 @@ type idClaims struct {
 	// AuthTime is when the person signed in (OIDC Core 2), carried unchanged by a refresh
 	// (Core 12.2). iat is not that: a refresh re-issues iat, so it says when this token was minted.
 	AuthTime jwt.NumericDate `json:"auth_time"`
+	// Upstream is ichorauth.ClaimUpstream: the session did not use a password.
+	Upstream bool `json:"ichor_upstream,omitempty"`
 }
 
 // sign serializes std plus private claims as a compact JWS signed with the
@@ -86,4 +98,36 @@ func (i *Issuer) verify(token, typ string, private ...any) (jwt.Claims, error) {
 		return std, errBadToken
 	}
 	return std, nil
+}
+
+// verifyCode verifies an authorization code of either kind. The typ decides which kind it is.
+func (i *Issuer) verifyCode(token string) (jwt.Claims, codeClaims, error) {
+	var c codeClaims
+	std, err := i.verify(token, ichorauth.TypCode, &c)
+	if err == nil {
+		c.Upstream = nil
+		return std, c, nil
+	}
+	c = codeClaims{}
+	std, err = i.verify(token, ichorauth.TypUpstreamCode, &c)
+	if err == nil && c.Upstream == nil {
+		err = errBadToken
+	}
+	return std, c, err
+}
+
+// verifyRefresh verifies a refresh token of either kind. The typ decides which kind it is.
+func (i *Issuer) verifyRefresh(token string) (jwt.Claims, refreshClaims, error) {
+	var c refreshClaims
+	std, err := i.verify(token, ichorauth.TypRefresh, &c)
+	if err == nil {
+		c.Upstream = nil
+		return std, c, nil
+	}
+	c = refreshClaims{}
+	std, err = i.verify(token, ichorauth.TypUpstreamRefresh, &c)
+	if err == nil && c.Upstream == nil {
+		err = errBadToken
+	}
+	return std, c, err
 }

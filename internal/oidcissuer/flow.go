@@ -259,7 +259,8 @@ func (i *Issuer) login(w http.ResponseWriter, r *http.Request) {
 	i.failures.Reset(pairKey)
 	// A ticket buys one successful login (failed attempts may retry with it): a replayed ticket
 	// cannot be turned into a second code.
-	if !i.usedTickets.use(ticket.ID, ticket.Expiry.Time(), now) {
+	// Remembered for as long as a state cookie made from this ticket can live.
+	if !i.usedTickets.use(ticket.ID, ticket.Expiry.Time().Add(upstreamStateTTL), now) {
 		oauthError(w, http.StatusBadRequest, errInvalidRequest, "invalid or expired ticket")
 		return
 	}
@@ -359,8 +360,7 @@ func (i *Issuer) revoke(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "unsupported_token_type", "only refresh tokens can be revoked")
 		return
 	}
-	var rc refreshClaims
-	std, err := i.verify(f.Get("token"), ichorauth.TypRefresh, &rc)
+	std, rc, err := i.verifyRefresh(f.Get("token"))
 	if err == nil && rc.ClientID != client {
 		oauthError(w, http.StatusBadRequest, errInvalidGrant, "token was issued to another client")
 		return
@@ -377,8 +377,7 @@ func (i *Issuer) revoke(w http.ResponseWriter, r *http.Request) {
 
 func (i *Issuer) codeGrant(w http.ResponseWriter, r *http.Request, client string) {
 	f := r.PostForm
-	var ar authRequest
-	std, err := i.verify(f.Get("code"), ichorauth.TypCode, &ar)
+	std, ar, err := i.verifyCode(f.Get("code"))
 	if err != nil || ar.ClientID != client || ar.RedirectURI != f.Get("redirect_uri") {
 		oauthError(w, http.StatusBadRequest, errInvalidGrant, "invalid code")
 		return
@@ -405,14 +404,16 @@ func (i *Issuer) codeGrant(w http.ResponseWriter, r *http.Request, client string
 		oauthError(w, http.StatusBadRequest, errInvalidGrant, "user not allowed")
 		return
 	}
+	if !i.upstreamStands(w, r, user, ar.Upstream) {
+		return
+	}
 	i.respond(r.Context(), w, user, client, ar.TokenAudience, ar.Scope, ar.Nonce,
-		refreshPlan{issue: hasScope(ar.Scope, scopeOffline), start: i.cfg.Now()})
+		refreshPlan{issue: hasScope(ar.Scope, scopeOffline), start: i.cfg.Now(), upstream: ar.Upstream})
 }
 
 func (i *Issuer) refreshGrant(w http.ResponseWriter, r *http.Request, client string) {
 	f := r.PostForm
-	var rc refreshClaims
-	std, err := i.verify(f.Get("refresh_token"), ichorauth.TypRefresh, &rc)
+	std, rc, err := i.verifyRefresh(f.Get("refresh_token"))
 	if err != nil || rc.ClientID != client {
 		oauthError(w, http.StatusBadRequest, errInvalidGrant, "invalid refresh token")
 		return
@@ -435,8 +436,12 @@ func (i *Issuer) refreshGrant(w http.ResponseWriter, r *http.Request, client str
 		oauthError(w, http.StatusBadRequest, errInvalidGrant, "user not allowed")
 		return
 	}
+	// Before the rotation, so that a refusal or an unreadable configuration leaves the family as it is.
+	if !i.upstreamStands(w, r, user, rc.Upstream) {
+		return
+	}
 	// The session start is kept with or without a RefreshStore: it is auth_time on the ID token.
-	plan := refreshPlan{start: std.IssuedAt.Time()}
+	plan := refreshPlan{start: std.IssuedAt.Time(), upstream: rc.Upstream}
 	if i.cfg.Refresh != nil {
 		plan.issue, plan.expiry, plan.family, plan.oldJTI = true, std.Expiry.Time(), rc.Family, std.ID
 	}
@@ -453,13 +458,15 @@ type refreshPlan struct {
 	start, expiry time.Time
 	family        string
 	oldJTI        string
+	upstream      *UpstreamLink // set for an upstream sign-in
 }
 
 // respond signs the ID token and, per plan, a refresh token. With a
 // RefreshStore every refresh grant returns a new refresh token and retires the
 // presented one; without one the client keeps its own.
 func (i *Issuer) respond(ctx context.Context, w http.ResponseWriter, u User, client, aud, scope, nonce string, plan refreshPlan) {
-	if u.MustChange && aud == ichorauth.AudienceKube {
+	// The must-change flag is about the password, so it does not hold back a session that used none.
+	if u.MustChange && plan.upstream == nil && aud == ichorauth.AudienceKube {
 		oauthError(w, http.StatusForbidden, errAccessDenied, "change your password first (sign in to the Ichor UI); no Kubernetes token is issued until then")
 		return
 	}
@@ -469,7 +476,7 @@ func (i *Issuer) respond(ctx context.Context, w http.ResponseWriter, u User, cli
 	idTok, err := i.sign("JWT", jwt.Claims{
 		Issuer: i.cfg.Issuer, Subject: u.Name, Audience: jwt.Audience{aud}, ID: rand.Text(),
 		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(tokenTTL)),
-	}, idClaims{Groups: groups, Nonce: nonce, AuthTime: jwt.NumericDate(plan.start.Unix())})
+	}, idClaims{Groups: groups, Nonce: nonce, AuthTime: jwt.NumericDate(plan.start.Unix()), Upstream: plan.upstream != nil})
 	resp := tokenResponse{
 		AccessToken: idTok, // no userinfo endpoint: the ID token doubles as the bearer
 		TokenType:   "Bearer", ExpiresIn: int(tokenTTL / time.Second), IDToken: idTok, Scope: scope,
@@ -510,8 +517,12 @@ func (i *Issuer) refreshToken(ctx context.Context, user, client, aud, scope stri
 			return "", err
 		}
 	}
-	return i.sign(ichorauth.TypRefresh, jwt.Claims{
+	typ := ichorauth.TypRefresh
+	if plan.upstream != nil {
+		typ = ichorauth.TypUpstreamRefresh
+	}
+	return i.sign(typ, jwt.Claims{
 		Issuer: i.cfg.Issuer, Subject: user, Audience: jwt.Audience{internalAudience}, ID: jti,
 		IssuedAt: jwt.NewNumericDate(plan.start), Expiry: jwt.NewNumericDate(exp),
-	}, refreshClaims{ClientID: client, Scope: scope, TokenAudience: aud, Family: family})
+	}, refreshClaims{ClientID: client, Scope: scope, TokenAudience: aud, Family: family, Upstream: plan.upstream})
 }

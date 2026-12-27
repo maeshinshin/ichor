@@ -25,6 +25,7 @@ import (
 
 // Fixed clients, audiences and lifetimes live in ichorauth.
 const (
+	schemeHTTPS          = "https"
 	maxFormBytes         = 64 << 10
 	maxLoginBytes        = 16 << 10
 	maxUserNameLen       = 63
@@ -55,6 +56,8 @@ type User struct {
 	// to the UI (audience ichor-ui) to change the password, but gets no
 	// Kubernetes (ichor-kube) token until then.
 	MustChange bool
+	// Upstream is the account of the upstream provider the user is linked to; nil means none.
+	Upstream *UpstreamLink
 }
 
 // UserDirectory looks up a user by name (a cached read is fine, up to
@@ -118,6 +121,8 @@ type Config struct {
 	// Refresh, when set, rotates refresh tokens with reuse detection. nil keeps
 	// them stateless and unrotated (tests only).
 	Refresh RefreshStore
+	// Upstream, when set, lets the sign-in be handed to an external OIDC provider; nil is off.
+	Upstream UpstreamSource
 	// TrustedProxies are the peers whose X-Forwarded-For is believed; the rightmost address that
 	// is not itself trusted is then the client. Empty means the TCP peer is the client.
 	TrustedProxies []netip.Prefix
@@ -136,6 +141,8 @@ type Issuer struct {
 	usedTickets *jtiSet
 	// Per-source request rates: signing a ticket and answering a token request cost CPU.
 	authzRate, loginRate, tokenRate, revokeRate *bucket
+	startRate, callbackRate                     *bucket
+	upstream                                    upstreamCache
 }
 
 // ErrBusy is returned by PasswordVerifier.VerifyPassword when too many password checks are
@@ -192,7 +199,7 @@ func (i *Issuer) lifetimes(ctx context.Context) (tokenTTL, refreshLifetime time.
 // New validates cfg and returns an Issuer.
 func New(cfg Config) (*Issuer, error) {
 	u, err := url.Parse(cfg.Issuer)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+	if err != nil || u.Scheme != schemeHTTPS || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 		return nil, errors.New("oidcissuer: Issuer must be an https URL without path, query or userinfo")
 	}
 	if cfg.Keys == nil || cfg.Users == nil || cfg.Passwords == nil {
@@ -220,6 +227,7 @@ func New(cfg Config) (*Issuer, error) {
 		cfg: cfg, failures: NewBackoff(), srcFailures: &Backoff{free: srcFreeFailures, max: srcMaxBackoff}, ceiling: &userCeiling{},
 		usedCodes: newJTISet(), usedTickets: newJTISet(),
 		authzRate: newBucket(20, 100), loginRate: newBucket(10, 50), tokenRate: newBucket(20, 100), revokeRate: newBucket(20, 100),
+		startRate: newBucket(10, 50), callbackRate: newBucket(10, 50),
 	}, nil
 }
 
@@ -232,6 +240,10 @@ func (i *Issuer) Handler() http.Handler {
 	mux.HandleFunc("POST "+endpointLogin, i.limit(i.loginRate, i.login))
 	mux.HandleFunc("POST "+endpointToken, i.limit(i.tokenRate, i.token))
 	mux.HandleFunc("POST "+endpointRevoke, i.limit(i.revokeRate, i.revoke))
+	if i.cfg.Upstream != nil {
+		mux.HandleFunc("POST "+endpointUpstreamStart, i.limit(i.startRate, i.upstreamStart))
+		mux.HandleFunc("GET "+ichorauth.UpstreamCallbackPath, clearStateCookie(i.limit(i.callbackRate, i.upstreamCallback)))
+	}
 	return http.MaxBytesHandler(mux, maxFormBytes)
 }
 
@@ -244,7 +256,7 @@ func (i *Issuer) InternalHandler() http.Handler {
 		mux.HandleFunc("GET "+endpointDiscovery, i.discovery(i.cfg.InternalJWKSURI))
 	case i.cfg.InternalJWKSFromHost:
 		mux.HandleFunc("GET "+endpointDiscovery, func(w http.ResponseWriter, r *http.Request) {
-			u := url.URL{Scheme: "https", Host: r.Host, Path: endpointJWKS}
+			u := url.URL{Scheme: schemeHTTPS, Host: r.Host, Path: endpointJWKS}
 			i.discovery(u.String())(w, r)
 		})
 	default:

@@ -21,15 +21,17 @@ ichor create user NAME [flags]
 ### Options
 
 ```text
-      --bootstrap             write the user and its password hash with your kubeconfig's own rights instead of through ichor-ui (for the first admin of an existing install)
-      --ca-file string        PEM file of the CA that signed the issuer's TLS certificate, added to the system roots (env ICHOR_CA_FILE)
-      --display-name string   display name
-      --email string          e-mail address (informational)
-      --generate              generate a password; it is printed once to stderr and stored nowhere
-  -h, --help                  help for user
-      --issuer string         external https URL of ichor-ui, which is Ichor's OIDC issuer (env ICHOR_ISSUER)
-      --password-stdin        read the password from the first line of stdin (no prompt)
-      --role strings          role (viewer, operator, admin or your own); repeatable
+      --bootstrap                write the user and its password hash with your kubeconfig's own rights instead of through ichor-ui (for the first admin of an existing install)
+      --ca-file string           PEM file of the CA that signed the issuer's TLS certificate, added to the system roots (env ICHOR_CA_FILE)
+      --connect-to string        HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
+      --display-name string      display name
+      --email string             e-mail address (informational)
+      --generate                 generate a password; it is printed once to stderr and stored nowhere
+  -h, --help                     help for user
+      --issuer string            external https URL of ichor-ui, which is Ichor's OIDC issuer (env ICHOR_ISSUER)
+      --password-stdin           read the password from the first line of stdin (no prompt)
+      --role strings             role (viewer, operator, admin or your own); repeatable
+      --tls-server-name string   another name the issuer's TLS certificate may carry, checked against --ca-file only; with --connect-to the default is its HOST
 ```
 
 ### Options inherited from parent commands

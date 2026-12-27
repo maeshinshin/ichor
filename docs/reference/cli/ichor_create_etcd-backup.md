@@ -46,6 +46,7 @@ ichor create etcd-backup NAME --cluster CLUSTER --s3-endpoint URL --s3-bucket BU
 ```text
       --ca-file string              PEM file of the CA that signed ichor-ui's serving certificate, when ichor-ui serves TLS (env ICHOR_CA_FILE)
       --cluster string              name of the TalosCluster to back up (required)
+      --connect-to string           HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
       --credentials-secret string   name of the credentials Secret (default NAME-s3)
   -h, --help                        help for etcd-backup
       --ichor-namespace string      namespace Ichor is installed in (where ichor-ui runs and the secrets bundle lives) (default "ichor-system")

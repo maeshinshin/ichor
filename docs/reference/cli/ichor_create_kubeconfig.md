@@ -12,7 +12,8 @@ Download your own kubeconfig (it holds no secret: it runs `ichor auth token`)
 Asks ichor-ui for a kubeconfig for the signed-in user and writes it (mode 0600).
 The file has the API server address, the cluster CA certificate and an exec
 block that runs `ichor auth token`; there is nothing secret in it. With --ca-file the
-exec block carries the same --ca-file so kubectl trusts the issuer's private CA.
+exec block carries the same --ca-file so kubectl trusts the issuer's private CA,
+and with --connect-to and --tls-server-name it carries those too.
 
 ```sh
 ichor create kubeconfig [flags]
@@ -31,9 +32,11 @@ ichor create kubeconfig [flags]
       --audience ichor auth login   token audience: ichor-kube (the kube-apiserver, default; ichor auth login once lets kubectl run without a terminal) or ichor-ui (ichor-ui itself) (default "ichor-kube")
       --ca-file string              PEM file of the CA that signed the issuer's TLS certificate, added to the system roots (env ICHOR_CA_FILE)
       --client-id string            OIDC client id (default "ichor-cli")
+      --connect-to string           HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
   -h, --help                        help for kubeconfig
       --issuer string               Ichor OIDC issuer URL, the external https URL of ichor-ui (required; env ICHOR_ISSUER)
       --out string                  file to write ("-" for stdout); default: the file name ichor-ui suggests, in the current directory
+      --tls-server-name string      another name the issuer's TLS certificate may carry, checked against --ca-file only; with --connect-to the default is its HOST
 ```
 
 ### Options inherited from parent commands

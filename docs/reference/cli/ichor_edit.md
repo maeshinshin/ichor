@@ -38,5 +38,5 @@ ichor edit [command]
 
 * [ichor](ichor.md)	 - Manage a Talos Linux cluster through Ichor's CRDs
 * [ichor edit cni-values](ichor_edit_cni-values.md)	 - Edit your layer of Cilium's values in $EDITOR, validate it, show the diff and save
-* [ichor edit user](ichor_edit_user.md)	 - Change a user's display name, e-mail, roles or disabled flag (only the flags you pass)
+* [ichor edit user](ichor_edit_user.md)	 - Change a user's display name, e-mail, roles, disabled flag or upstream link (only the flags you pass)
 

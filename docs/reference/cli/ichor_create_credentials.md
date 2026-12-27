@@ -62,6 +62,7 @@ ichor create credentials NAME [flags]
       --acknowledge               after checking the new kubeconfig works, tell the CA rotation that is waiting for credentials to continue
       --bundle string             read the CAs from this secrets bundle file (export bundle's output) instead of the cluster; works offline
       --ca-file string            PEM file of the CA that signed ichor-ui's serving certificate, when ichor-ui serves TLS (env ICHOR_CA_FILE)
+      --connect-to string         HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
       --force                     with --bundle: write the files even though the bundle's CAs differ from the stored secrets bundle; pass it when you know the file is the current bundle (for example after a restore)
   -h, --help                      help for credentials
       --ichor-namespace string    namespace Ichor is installed in (where ichor-ui runs and the secrets bundle lives) (default "ichor-system")

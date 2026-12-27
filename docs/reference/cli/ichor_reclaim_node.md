@@ -57,6 +57,7 @@ ichor reclaim node ADDRESS (--talosconfig FILE | --cluster NAME) [flags]
       --cluster string           TalosCluster in the controller's namespace (--ichor-namespace, default ichor-system) whose discovery addresses get the node's address afterwards
       --confirm string           the node's UUID, for non-interactive use (--yes does not replace it)
       --confirm-cluster string   the foreign cluster's name, the second confirmation --force needs
+      --connect-to string        HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
       --context string           talosconfig context to use (default: the file's own)
       --force                    allow a control plane whose removal breaks etcd quorum, or is the last one
       --force-ungraceful         reset without cordon, drain and etcd leave, for a dead cluster

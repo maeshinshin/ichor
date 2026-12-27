@@ -32,6 +32,7 @@ ichor approve node NAME --role controlplane|worker [flags]
 ```text
       --address strings           static address with prefix length, 192.168.1.10/24 (repeatable; needs --nic)
       --ca-file string            PEM file of the CA that signed ichor-ui's serving certificate, when ichor-ui serves TLS (env ICHOR_CA_FILE)
+      --connect-to string         HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
       --dns strings               DNS server address (repeatable; needs --nic)
       --ephemeral-disk string     put EPHEMERAL on its own disk: "wwid:ID", "serial:SERIAL", a /dev/disk/by-id/ path, a bus path such as /pci0000:00/..., or a device path such as /dev/sda
       --gateway string            default gateway for the static address

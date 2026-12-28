@@ -114,7 +114,8 @@ func printInitPlan(
 	_, _ = fmt.Fprintln(w, "Would:")
 	_, _ = fmt.Fprintf(w, "  1. save the secrets bundle to %s (%s)\n", tildePath(filepath.Join(dir, "secrets.yaml")), encryption)
 	_, _ = fmt.Fprintf(w, "  2. apply the first control plane's configuration to %s; IRREVERSIBLE: the node installs Talos and reboots\n", opts.NodeEndpoint)
-	_, _ = fmt.Fprintf(w, "  3. bootstrap etcd and save the kubeconfig to %s\n", tildePath(filepath.Join(dir, kubeconfigFilename)))
+	_, _ = fmt.Fprintf(w, "  3. bootstrap etcd and save the kubeconfig to %s and an os:admin talosconfig to %s\n",
+		tildePath(filepath.Join(dir, kubeconfigFilename)), tildePath(filepath.Join(dir, talosconfigFilename)))
 
 	applied := "Ichor's install manifest and the secrets bundle Secret"
 	if opts.GatewayAPI {

@@ -804,7 +804,12 @@ func initBootstrapAccess(
 			return "", fmt.Errorf("init: saving the kubeconfig: %w", err)
 		}
 
-		detail := "kubeconfig saved to " + tildePath(kubeconfigPath)
+		talosconfig, err := saveTalosconfigFile(cluster.Name, opts.NodeEndpoint, bundle)
+		if err != nil {
+			return "", fmt.Errorf("init: saving the talosconfig: %w", err)
+		}
+
+		detail := "kubeconfig saved to " + tildePath(kubeconfigPath) + ", talosconfig to " + tildePath(talosconfig)
 
 		if opts.MergeKubeconfig {
 			// The saved copy exists and the cluster is up: a failed merge is a warning, not a failed init.

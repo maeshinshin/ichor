@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
+	"github.com/maeshinshin/ichor/internal/credentials"
 	"github.com/maeshinshin/ichor/internal/secretsbundle"
 	"github.com/maeshinshin/ichor/pkg/deleteguard"
 )
@@ -168,6 +169,35 @@ func saveKubeconfigFile(cluster string, kubeconfig []byte) (string, error) {
 
 	path := filepath.Join(dir, kubeconfigFilename)
 	if err := writeFileAtomic(path, kubeconfig); err != nil {
+		return "", fmt.Errorf("writing %s: %w", path, err)
+	}
+
+	return path, nil
+}
+
+// talosconfigFilename is the os:admin talosconfig init saves next to the kubeconfig.
+const talosconfigFilename = "talosconfig"
+
+// saveTalosconfigFile writes ~/.ichor/clusters/<cluster>/talosconfig (0600): context cluster, endpoint the
+// first node, an os:admin client certificate from the bundle's Talos CA.
+func saveTalosconfigFile(cluster, endpoint string, bundle *secrets.Bundle) (string, error) {
+	src, err := credentials.NewSources(bundle, nil)
+	if err != nil {
+		return "", err
+	}
+
+	data, err := src.Talosconfig(cluster, []string{endpoint})
+	if err != nil {
+		return "", err
+	}
+
+	dir, err := ensureBundleDir(cluster)
+	if err != nil {
+		return "", err
+	}
+
+	path := filepath.Join(dir, talosconfigFilename)
+	if err := writeFileAtomic(path, data); err != nil {
 		return "", fmt.Errorf("writing %s: %w", path, err)
 	}
 

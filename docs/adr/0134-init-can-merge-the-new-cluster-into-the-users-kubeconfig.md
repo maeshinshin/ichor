@@ -1,6 +1,6 @@
 # 0134. `ichor init --merge-kubeconfig` merges the new cluster into the user's kubeconfig
 
-Status: Accepted · Date: 2026-11-06 · Design section: Bootstrap (`ichor init`) · Builds on: 0127
+Status: Accepted, amended · Date: 2026-11-06 · Design section: Bootstrap (`ichor init`) · Builds on: 0127
 
 Decided: `ichor init --merge-kubeconfig` (opt-in) merges the cluster-admin kubeconfig into the kubeconfig kubectl would write to (the first existing file of `$KUBECONFIG`, else its first path, else `~/.kube/config`; `--kubeconfig` wins), as cluster `<name>`, user and context `admin@<name>`, renames on a collision instead of overwriting, and makes the new context current. The copy at `~/.ichor/clusters/<name>/kubeconfig` is written as before. Without the flag init touches nothing outside `~/.ichor` and prints the `export KUBECONFIG=` line.
 
@@ -29,3 +29,7 @@ init saves the kubeconfig under `~/.ichor/clusters/<name>/kubeconfig` and never 
 ## Risks
 
 A later merge for a cluster with the same name after the old one was deleted adds `admin@demo-1`; the user deletes stale entries with `kubectl config delete-context`. A concurrent kubectl write between our read and rename can be lost (the rename is atomic, the read-modify-write is not locked, as in kubectl's own lock-file-less case).
+
+## Amendment (2026-12-28): merging is no longer init's alone (ADR 0178)
+
+The `create` commands take `--merge`, a talosconfig is merged by the same rules, and `ichor move credentials` merges the saved files and deletes them. Decision 4 gains one replacement: an older certificate of the same identity on the same cluster is replaced in place, and an entry the target holds under any name is not added again.

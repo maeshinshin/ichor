@@ -56,7 +56,12 @@ Init then does the rest, in order; expect several minutes.
 
 *What init does, in order.*
 
-## Your kubeconfig
+## Your kubeconfig and talosconfig
+
+init saves a kubeconfig and an `os:admin` talosconfig in
+`~/.ichor/clusters/demo/`. To move both into your own files and delete the saved
+copies, run `ichor move credentials demo` (with `$KUBECONFIG` not pointing at the
+saved one).
 
 `--merge-kubeconfig` merges the cluster-admin kubeconfig into yours (first file
 of `$KUBECONFIG`, else `~/.kube/config`) as context `admin@demo` and makes it

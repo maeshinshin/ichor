@@ -32,6 +32,7 @@ ichor create kubeconfig --issuer https://ichor.example.com --out ~/.kube/ichor.y
 - `--out -` prints to stdout; without `--out` the file is named as ichor-ui suggests, in the current directory. It is written with mode 0600, and an existing file is never overwritten.
 - With `--ca-file ca.pem`, the kubeconfig carries `--ca-file <absolute path>` in the `ichor auth token` arguments, so `kubectl` trusts the same CA.
 - "Download my kubeconfig" in ichor-ui's account menu gives the same file (the `viewer` role is enough). It holds the API server address and the cluster CA, no secret. `kubectl` calls `ichor auth token`, which uses the login cache.
+- `--merge` merges it into your own kubeconfig and makes it current, instead of writing a file.
 - After a Kubernetes CA rotation a downloaded kubeconfig fails TLS: get a new one.
 
 How long a sign-in lasts, and what ends one early:
@@ -71,6 +72,7 @@ TALOSCONFIG=~/.talos/config.ichor-reader talosctl get members
 > It lives 1 hour by default and 12 at most, and cannot be revoked before it expires. Ask for what you need.
 
 - The key is made on your machine. The UI offers the same under the cluster's "More actions".
+- `--merge` merges it into your own talosconfig and makes it current.
 - Each request leaves an Event on the TalosCluster naming you: `kubectl get events --field-selector reason=TalosconfigReader`.
 - The permission is the verb `download` on `talosclusters/talosconfig-reader`. `viewer` lacks it, because a talosconfig is the node's own API without the UI's filtering and masking. To give it to a group, bind a ClusterRole with that rule.
 - Ichor offers no `os:operator` talosconfig: it could reboot and upgrade nodes outside the operations Ichor plans and records. For admin access use `ichor create credentials`.

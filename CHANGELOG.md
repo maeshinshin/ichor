@@ -4,6 +4,7 @@
 
 ### Features
 
+- **Less handling of credential files.** `ichor init` also saves an `os:admin` talosconfig in `~/.ichor/clusters/NAME/`. `ichor create credentials`, `create talosconfig` and `create kubeconfig` take `--merge`, which merges into your own file and makes it current. `ichor move credentials NAME` merges the two saved files into yours and deletes them.
 - **Sign in with your own OpenID Connect provider.** `TalosCluster.spec.authentication.ichor.upstream` (`name`, `issuerURL`, `clientID`, `address`, `additionalHosts`, `certificateAuthority`) lets Ichor's issuer hand the sign-in to an external provider; `IchorUser.spec.upstream` (`issuerURL`, `subject`) links an account to a user, also with `ichor edit user NAME --upstream-subject SUB`. Ichor still issues its own tokens, and passwords keep working ([guide](docs/guides/users-and-login/sign-in-with-your-provider.md)).
 - `ichor auth` commands and the other commands that reach the issuer take `--connect-to` and `--tls-server-name`, for an ichor-ui behind an access proxy; `ichor create kubeconfig` writes them into the kubeconfig.
 

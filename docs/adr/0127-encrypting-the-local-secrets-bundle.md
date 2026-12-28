@@ -45,3 +45,7 @@ The user decided this ships in v0.1.0.
 ## Amendment (2026-11-16): the bundle makes a kubeconfig given the server's address
 
 Decision 6 says the bundle "can mint a new one at any time". It can once it has the API server's address, which the bundle does not hold: `ichor create credentials --bundle FILE --kube-server URL` writes the kubeconfig with no kubeconfig on disk, and `--talos-endpoints` supplies the Talos side (ADR 0091, amended). Without `--kube-server` the server is read from a current kubeconfig. The rest of this ADR stands.
+
+## Amendment (2026-12-28): init writes a talosconfig too (ADR 0178)
+
+Decision 6 covers a second plaintext file: `ichor init` saves `~/.ichor/clusters/<name>/talosconfig` (0600), an `os:admin` certificate valid for a year, and `ichor move credentials NAME` moves it and the kubeconfig into the user's own files. The sentence "`ichor init` writes no talosconfig" no longer holds.

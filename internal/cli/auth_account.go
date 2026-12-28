@@ -35,7 +35,10 @@ import (
 	pb "github.com/maeshinshin/ichor/gen/go/ichor/v1alpha1"
 )
 
-var authKubeconfigOut string
+var (
+	authKubeconfigOut   string
+	authKubeconfigMerge bool
+)
 
 var authWhoamiCmd = &cobra.Command{
 	Use:     "whoami",
@@ -60,9 +63,13 @@ var createKubeconfigCmd = &cobra.Command{
 The file has the API server address, the cluster CA certificate and an exec
 block that runs ` + "`ichor auth token`" + `; there is nothing secret in it. With --ca-file the
 exec block carries the same --ca-file so kubectl trusts the issuer's private CA,
-and with --connect-to and --tls-server-name it carries those too.`,
+and with --connect-to and --tls-server-name it carries those too.
+
+With --merge it is merged into your own kubeconfig instead, under the names in the file, and made current:
+other entries stay, and a name taken by anything else gets a suffix.`,
 	Example: `  ichor create kubeconfig --issuer https://ichor.example.com
-  ichor create kubeconfig --issuer https://ichor.example.com --out - | kubectl --kubeconfig /dev/stdin get nodes`,
+  ichor create kubeconfig --issuer https://ichor.example.com --out - | kubectl --kubeconfig /dev/stdin get nodes
+  ichor create kubeconfig --issuer https://ichor.example.com --merge`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		sess, err := dialUI(cmd, true)
@@ -70,7 +77,7 @@ and with --connect-to and --tls-server-name it carries those too.`,
 			return err
 		}
 
-		return runAuthKubeconfig(cmd.Context(), sess, authKubeconfigOut, authOpts.caFile, authOpts.connectTo, authOpts.tlsServerName, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		return runAuthKubeconfig(cmd.Context(), sess, authKubeconfigOut, authOpts.caFile, authOpts.connectTo, authOpts.tlsServerName, authKubeconfigMerge, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	},
 }
 
@@ -78,6 +85,9 @@ func init() {
 	addAuthFlags(createKubeconfigCmd.Flags())
 	createCmd.AddCommand(createKubeconfigCmd)
 	createKubeconfigCmd.Flags().StringVar(&authKubeconfigOut, "out", "", `file to write ("-" for stdout); default: the file name ichor-ui suggests, in the current directory`)
+	createKubeconfigCmd.Flags().BoolVar(&authKubeconfigMerge, "merge", false,
+		"merge into your own kubeconfig and make it current, instead of writing a separate file")
+	createKubeconfigCmd.MarkFlagsMutuallyExclusive("merge", "out")
 }
 
 func runAuthStatus(ctx context.Context, sess *uiSession, out io.Writer) error {
@@ -115,7 +125,7 @@ func runAuthStatus(ctx context.Context, sess *uiSession, out io.Writer) error {
 	return nil
 }
 
-func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile, connectTo, serverName string, stdout, stderr io.Writer) error {
+func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile, connectTo, serverName string, merge bool, stdout, stderr io.Writer) error {
 	if caFile != "" {
 		abs, err := filepath.Abs(caFile)
 		if err != nil {
@@ -136,6 +146,19 @@ func runAuthKubeconfig(ctx context.Context, sess *uiSession, outPath, caFile, co
 
 	if err := checkExecFlags(raw, map[string]string{"--connect-to": connectTo, "--tls-server-name": serverName}); err != nil {
 		return err
+	}
+
+	if merge {
+		target, chain := kubeconfigMergeTarget(kubeconfigPath)
+
+		name, err := mergeKubeconfig(target, chain, raw, "")
+		if err != nil {
+			return err
+		}
+
+		_, _ = fmt.Fprintf(stderr, "Merged context %s into %s and made it current.\n", name, target)
+
+		return nil
 	}
 
 	if outPath == "-" {

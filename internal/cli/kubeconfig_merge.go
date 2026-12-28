@@ -87,6 +87,20 @@ func (m *userMerge) write() error {
 	return nil
 }
 
+// writeMerges writes a kubeconfig and a talosconfig merge, both already worked out, so a target that cannot
+// be read stops before either is written.
+func writeMerges(kube, talos *userMerge) error {
+	if sameFile(kube.path, talos.path) {
+		return fmt.Errorf("the kubeconfig and the talosconfig to merge into are one file, %s", kube.path)
+	}
+
+	if err := kube.write(); err != nil {
+		return err
+	}
+
+	return talos.write()
+}
+
 // incomingContexts orders the contexts of an incoming file, the current one first. A file with one context
 // and no current context means that one.
 func incomingContexts[T any](contexts map[string]*T, current string) ([]string, error) {

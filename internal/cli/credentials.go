@@ -73,6 +73,9 @@ type credentialRequest struct {
 
 	KubeconfigOut  string
 	TalosconfigOut string
+	// Merge merges the two files into the user's own, as context admin@Cluster and Cluster, and writes no
+	// other file.
+	Merge          bool
 	TalosEndpoints []string
 	// KubeServer, when set, is the API server the kubeconfig names, and no current kubeconfig is read; unset, the cluster's endpoint is.
 	KubeServer string
@@ -89,6 +92,9 @@ type credentialFiles struct {
 	Talosconfig string
 	// Dual is true when the files trust the old and the new CAs, which is the case during a rotation.
 	Dual bool
+	// KubeContext and TalosContext are set when the files were merged: the current context of each.
+	KubeContext  string
+	TalosContext string
 	// ForcedStaleBundle is true when the CAs came from a bundle file found stale and used with --force.
 	ForcedStaleBundle bool
 	// ServerWarning is set when the kubeconfig's server host is not the cluster's endpoint address.
@@ -129,8 +135,12 @@ func writeCredentials(ctx context.Context, k8s client.Client, req credentialRequ
 	kubeOut := cmp.Or(req.KubeconfigOut, defaultCredentialsOut(kubeIn))
 	talosOut := cmp.Or(req.TalosconfigOut, defaultCredentialsOut(talosIn))
 
-	if overwritesCurrentFile(kubeOut, kubeIn) || overwritesCurrentFile(talosOut, talosIn) {
+	if !req.Merge && (overwritesCurrentFile(kubeOut, kubeIn) || overwritesCurrentFile(talosOut, talosIn)) {
 		return nil, errors.New("refusing to overwrite the current kubeconfig or talosconfig; choose another output path")
+	}
+
+	files := &credentialFiles{
+		Kubeconfig: kubeOut, Talosconfig: talosOut, Dual: src.Dual, ServerWarning: serverWarning(*current, req.KubeServer, endpoint),
 	}
 
 	kube, err := src.Kubeconfig(*current)
@@ -143,6 +153,10 @@ func writeCredentials(ctx context.Context, k8s client.Client, req credentialRequ
 		return nil, err
 	}
 
+	if req.Merge {
+		return files, mergeCredentials(req, kube, talos, files)
+	}
+
 	for path, data := range map[string][]byte{kubeOut: kube, talosOut: talos} {
 		if err := os.MkdirAll(filepath.Dir(path), bundleDirPerm); err != nil {
 			return nil, fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
@@ -153,9 +167,37 @@ func writeCredentials(ctx context.Context, k8s client.Client, req credentialRequ
 		}
 	}
 
-	return &credentialFiles{
-		Kubeconfig: kubeOut, Talosconfig: talosOut, Dual: src.Dual, ServerWarning: serverWarning(*current, req.KubeServer, endpoint),
-	}, nil
+	return files, nil
+}
+
+// mergeCredentials merges the generated files into the user's own and records where they went in files.
+func mergeCredentials(req credentialRequest, kube, talos []byte, files *credentialFiles) error {
+	kubeIn, err := clientcmd.Load(kube)
+	if err != nil {
+		return fmt.Errorf("parsing the generated kubeconfig: %w", err)
+	}
+
+	talosIn, err := clientconfig.FromBytes(talos)
+	if err != nil {
+		return errors.New("the generated talosconfig is not valid")
+	}
+
+	target, chain := kubeconfigMergeTarget(req.KubeconfigIn)
+
+	km, err := planKubeconfig(target, chain, kubeIn, req.Cluster)
+	if err != nil {
+		return err
+	}
+
+	tm, err := planTalosconfig(currentTalosconfigFile(req.TalosconfigIn), talosIn, req.Cluster)
+	if err != nil {
+		return err
+	}
+
+	files.Kubeconfig, files.KubeContext = km.path, km.context
+	files.Talosconfig, files.TalosContext = tm.path, tm.context
+
+	return writeMerges(km, tm)
 }
 
 // serverWarning says so when --kube-server names a host that is not the cluster's endpoint address. Without the

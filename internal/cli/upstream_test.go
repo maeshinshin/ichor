@@ -60,7 +60,7 @@ func TestKubeconfigCarriesConnectToAndServerName(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 
 			for _, path := range []string{out, "-"} {
-				err := runAuthKubeconfig(context.Background(), sess, path, "", tc.connectTo, tc.serverName, &stdout, &stderr)
+				err := runAuthKubeconfig(context.Background(), sess, path, "", tc.connectTo, tc.serverName, false, &stdout, &stderr)
 				if (err == nil) != tc.ok {
 					t.Fatalf("%s: err = %v, want ok=%v", path, err, tc.ok)
 				}

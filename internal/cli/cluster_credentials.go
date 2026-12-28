@@ -44,6 +44,7 @@ var clusterCredentialsOpts struct {
 	KubeServer     string
 	Operation      string
 	Acknowledge    bool
+	Merge          bool
 	Force          bool
 	TTL            time.Duration
 	ReadOnly       bool
@@ -80,7 +81,10 @@ endpoint is a vip), with a warning when --kube-server names another host. Your c
 names are kept; with --kube-server no current kubeconfig is read at all. The Talos endpoints are the
 cluster's control-plane nodes (or --talos-endpoints, or your current talosconfig). The files are
 written next to your current kubeconfig and talosconfig with the suffix ` + credentialsSuffix + `
-(never over them), unless --kubeconfig-out and --talosconfig-out say otherwise.
+(never over them), unless --kubeconfig-out and --talosconfig-out say otherwise. With --merge they are merged
+into your own kubeconfig and talosconfig instead, as context admin@NAME and NAME, and made current: other
+entries stay, an older certificate of the same identity on the same cluster is replaced, and a name taken by
+anything else gets a suffix.
 
 By default the CAs are read from the cluster's secrets bundle Secret. ` + bundleSecretRoleNote + ` While a CA rotation is under way
 the files trust the old and the new CAs and are signed by the new one, which every node accepts from
@@ -97,6 +101,7 @@ checking that the new kubeconfig authenticates to the cluster: the rotation does
 it. 'ichor rotate ca' does all of this itself.`,
 	Example: `  ichor create credentials prod
   ichor create credentials prod --read-only --ttl 8h
+  ichor create credentials prod --merge
   ichor create credentials prod --bundle ~/.ichor/clusters/prod/secrets.yaml \
     --kube-server https://10.0.0.2:6443 --talos-endpoints 10.0.0.2`,
 	Args: cobra.ExactArgs(1),
@@ -117,8 +122,8 @@ it. 'ichor rotate ca' does all of this itself.`,
 			Cluster: args[0], Namespace: apiOpts.Namespace, IchorNamespace: apiOpts.IchorNamespace,
 			BundleFile: o.Bundle, KubeconfigIn: kubeconfigPath, TalosconfigIn: talosconfigPath,
 			KubeconfigOut: o.KubeconfigOut, TalosconfigOut: o.TalosconfigOut, TalosEndpoints: o.TalosEndpoints,
-			KubeServer: o.KubeServer,
-			TTL:        o.TTL, ReadOnly: o.ReadOnly,
+			KubeServer: o.KubeServer, Merge: o.Merge,
+			TTL: o.TTL, ReadOnly: o.ReadOnly,
 		}
 
 		var k8s ctrlclient.Client
@@ -355,9 +360,14 @@ func reportCredentials(w io.Writer, files *credentialFiles) {
 		trusts = "the old and the new CAs"
 	}
 
-	_, _ = fmt.Fprintf(w, "Wrote (mode 0600, content not printed; they trust %s):\n  kubeconfig:  %s\n  talosconfig: %s\n"+
-		"Use them with: KUBECONFIG=%s TALOSCONFIG=%s\n",
-		trusts, files.Kubeconfig, files.Talosconfig, files.Kubeconfig, files.Talosconfig)
+	if files.KubeContext != "" {
+		_, _ = fmt.Fprintf(w, "Merged (content not printed; they trust %s) and made current:\n  context %s in %s\n  context %s in %s\n",
+			trusts, files.KubeContext, files.Kubeconfig, files.TalosContext, files.Talosconfig)
+	} else {
+		_, _ = fmt.Fprintf(w, "Wrote (mode 0600, content not printed; they trust %s):\n  kubeconfig:  %s\n  talosconfig: %s\n"+
+			"Use them with: KUBECONFIG=%s TALOSCONFIG=%s\n",
+			trusts, files.Kubeconfig, files.Talosconfig, files.Kubeconfig, files.Talosconfig)
+	}
 
 	if files.ServerWarning != "" {
 		_, _ = fmt.Fprintf(w, "Warning: %s\n", files.ServerWarning)
@@ -397,6 +407,13 @@ func init() {
 	f.BoolVar(&clusterCredentialsOpts.Acknowledge, "acknowledge", false,
 		"after checking the new kubeconfig works, tell the CA rotation that is waiting for credentials to continue")
 	f.StringVar(&clusterCredentialsOpts.Operation, "operation", "", "with --acknowledge: the CA rotation operation to acknowledge")
+	f.BoolVar(&clusterCredentialsOpts.Merge, "merge", false,
+		"merge both into your own kubeconfig and talosconfig and make them current, instead of writing separate files")
+
+	for _, other := range []string{"kubeconfig-out", "talosconfig-out", "acknowledge"} {
+		createCredentialsCmd.MarkFlagsMutuallyExclusive("merge", other)
+	}
+
 	f.BoolVar(&clusterCredentialsOpts.Force, "force", false,
 		"with --bundle: write the files even though the bundle's CAs differ from the stored secrets bundle; pass it when you "+
 			"know the file is the current bundle (for example after a restore)")

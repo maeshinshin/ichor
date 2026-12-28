@@ -43,6 +43,7 @@ const readerSuffix = ".ichor-reader"
 
 var clusterTalosconfigOpts struct {
 	Out       string
+	Merge     bool
 	Endpoints []string
 	TTL       time.Duration
 }
@@ -56,7 +57,9 @@ type readerTalosconfigRequest struct {
 	// supplies endpoints when nothing else does.
 	TalosconfigIn string
 	Out           string
-	Endpoints     []string
+	// Merge merges the file into the current talosconfig as context Cluster instead of writing Out.
+	Merge     bool
+	Endpoints []string
 
 	// TTL is the lifetime asked for; zero leaves it to the controller's default.
 	TTL time.Duration
@@ -81,9 +84,14 @@ names you.
 
 The Talos endpoints are the cluster's control-plane nodes (or --talos-endpoints, or your current
 talosconfig's). The file is written next to your current talosconfig with the suffix ` + readerSuffix + ` (never over
-it), unless --out says otherwise. Use it with: TALOSCONFIG=<file> talosctl get members`,
+it), unless --out says otherwise. Use it with: TALOSCONFIG=<file> talosctl get members
+
+With --merge it is merged into your own talosconfig instead, as context NAME, and made current: other contexts
+stay (your admin one too: the reader gets NAME-1 next to it), and an older reader certificate of the cluster is
+replaced.`,
 	Example: `  ichor create talosconfig prod
-  ichor create talosconfig prod --ttl 15m --out reader.talosconfig`,
+  ichor create talosconfig prod --ttl 15m --out reader.talosconfig
+  ichor create talosconfig prod --merge`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		o := clusterTalosconfigOpts
@@ -95,10 +103,17 @@ it), unless --out says otherwise. Use it with: TALOSCONFIG=<file> talosctl get m
 
 		out, notAfter, err := writeReaderTalosconfig(cmd.Context(), k8s, readerTalosconfigRequest{
 			Cluster: args[0], Namespace: apiOpts.Namespace, TalosconfigIn: talosconfigPath,
-			Out: o.Out, Endpoints: o.Endpoints, TTL: o.TTL, Wait: credentialAnswerWait, Poll: credentialAnswerPoll,
+			Out: o.Out, Merge: o.Merge, Endpoints: o.Endpoints, TTL: o.TTL, Wait: credentialAnswerWait, Poll: credentialAnswerPoll,
 		})
 		if err != nil {
 			return err
+		}
+
+		if o.Merge {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Merged an os:reader context (content not printed), valid until %s, into %s and made it current.\n",
+				notAfter.Local().Format(time.RFC3339), out)
+
+			return nil
 		}
 
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Wrote an os:reader talosconfig (mode 0600, content not printed), valid until %s:\n  %s\n"+
@@ -124,7 +139,7 @@ func writeReaderTalosconfig(ctx context.Context, k8s client.Client, req readerTa
 	talosIn := currentTalosconfigFile(req.TalosconfigIn)
 	out := cmp.Or(req.Out, talosIn+readerSuffix)
 
-	if overwritesCurrentFile(out, talosIn) {
+	if !req.Merge && overwritesCurrentFile(out, talosIn) {
 		return "", time.Time{}, errors.New("refusing to overwrite the current talosconfig; choose another output path")
 	}
 
@@ -167,12 +182,19 @@ func writeReaderTalosconfig(ctx context.Context, k8s client.Client, req readerTa
 		return "", time.Time{}, err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(out), bundleDirPerm); err != nil {
-		return "", time.Time{}, fmt.Errorf("creating %s: %w", filepath.Dir(out), err)
-	}
+	if req.Merge {
+		out = talosIn
+		if _, err := mergeTalosconfig(out, data, req.Cluster); err != nil {
+			return "", time.Time{}, err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(out), bundleDirPerm); err != nil {
+			return "", time.Time{}, fmt.Errorf("creating %s: %w", filepath.Dir(out), err)
+		}
 
-	if err := writeFileAtomic(out, data); err != nil {
-		return "", time.Time{}, fmt.Errorf("writing %s: %w", out, err)
+		if err := writeFileAtomic(out, data); err != nil {
+			return "", time.Time{}, fmt.Errorf("writing %s: %w", out, err)
+		}
 	}
 
 	var notAfter time.Time
@@ -235,6 +257,9 @@ func init() {
 	f := createTalosconfigCmd.Flags()
 	f.StringVar(&clusterTalosconfigOpts.Out, "out", "",
 		"where to write the talosconfig (default: your current talosconfig's path plus "+readerSuffix+")")
+	f.BoolVar(&clusterTalosconfigOpts.Merge, "merge", false,
+		"merge into your own talosconfig and make it current, instead of writing a separate file")
+	createTalosconfigCmd.MarkFlagsMutuallyExclusive("merge", "out")
 	f.StringSliceVar(&clusterTalosconfigOpts.Endpoints, "talos-endpoints", nil,
 		"the Talos API endpoints for the talosconfig (default: the cluster's control-plane nodes, else your current talosconfig's)")
 	f.DurationVar(&clusterTalosconfigOpts.TTL, "ttl", 0,

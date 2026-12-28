@@ -17,6 +17,8 @@ limitations under the License.
 package cli
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,9 +27,11 @@ import (
 
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
+	"github.com/spf13/cobra"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
+	ichorv1alpha1 "github.com/maeshinshin/ichor/api/v1alpha1"
 	"github.com/maeshinshin/ichor/internal/credentials"
 )
 
@@ -278,5 +282,147 @@ func TestMergeTalosconfig_UnparsableTargetIsUntouched(t *testing.T) {
 
 	if mustRead(t, target) != "contexts: secretvalue" {
 		t.Fatal("target changed")
+	}
+}
+
+// tempUserFiles points HOME, KUBECONFIG and TALOSCONFIG at temp paths, so that no test reaches the real
+// files, and returns the two targets.
+func tempUserFiles(t *testing.T) (home, kube, talos string) {
+	t.Helper()
+
+	home = withTempHome(t)
+	kube, talos = filepath.Join(home, "user-kubeconfig"), filepath.Join(home, "user-talosconfig")
+	t.Setenv("KUBECONFIG", kube)
+	t.Setenv("TALOSCONFIG", talos)
+
+	return home, kube, talos
+}
+
+func TestCreateCredentialsMerge(t *testing.T) {
+	_, kube, talos := tempUserFiles(t)
+	f := newCredFixture(t, false, "")
+
+	if err := os.WriteFile(kube, []byte(mustRead(t, f.kubePath)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	talosMerge(t, talos, certTalosconfig(t, newFreshTestBundle(t), "other", time.Hour, false), "other")
+
+	req := f.request()
+	req.KubeconfigIn, req.TalosconfigIn, req.Merge = "", "", true
+
+	// A second run with a later certificate renews the entries instead of adding some.
+	for _, ttl := range []time.Duration{time.Hour, 2 * time.Hour} {
+		req.TTL = ttl
+
+		files, err := writeCredentials(context.Background(), f.k8s, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if files.Kubeconfig != kube || files.Talosconfig != talos {
+			t.Fatalf("files = %+v", files)
+		}
+	}
+
+	k := mustLoad(t, kube)
+	if len(k.Contexts) != 2 || k.Contexts[credContext] == nil || k.CurrentContext != "admin@"+f.name || k.Clusters[f.name] == nil {
+		t.Fatalf("kubeconfig: current %q, %d contexts", k.CurrentContext, len(k.Contexts))
+	}
+
+	tc := mustLoadTalos(t, talos)
+	if len(tc.Contexts) != 2 || tc.Context != f.name || tc.Contexts["other"] == nil {
+		t.Fatalf("talosconfig: current %q, %d contexts", tc.Context, len(tc.Contexts))
+	}
+
+	for _, p := range []string{kube + credentialsSuffix, talos + credentialsSuffix} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was written", p)
+		}
+	}
+}
+
+func TestCreateTalosconfigMerge(t *testing.T) {
+	_, _, talos := tempUserFiles(t)
+	f := newCredFixture(t, false, "")
+
+	talosMerge(t, talos, certTalosconfig(t, newFreshTestBundle(t), "other", time.Hour, false), "other")
+
+	var seen []ichorv1alpha1.TalosCredentialRequest
+
+	req := f.readerRequest()
+	req.TalosconfigIn, req.Merge = "", true
+
+	for _, ttl := range []time.Duration{time.Hour, 2 * time.Hour} {
+		req.TTL = ttl
+
+		out, _, err := writeReaderTalosconfig(context.Background(), controllerStub(t, f, "", &seen), req)
+		if err != nil || out != talos {
+			t.Fatalf("out = %q, %v", out, err)
+		}
+	}
+
+	tc := mustLoadTalos(t, talos)
+	if len(tc.Contexts) != 2 || tc.Context != f.name || tc.Contexts["other"] == nil {
+		t.Fatalf("talosconfig: current %q, %d contexts", tc.Context, len(tc.Contexts))
+	}
+
+	if _, err := os.Stat(talos + readerSuffix); err == nil {
+		t.Error("a separate file was written")
+	}
+}
+
+func TestCreateKubeconfigMerge(t *testing.T) {
+	_, kube, _ := tempUserFiles(t)
+	t.Chdir(t.TempDir())
+
+	if err := os.WriteFile(kube, adminKubeconfig(t, "other", "https://10.0.0.9:6443"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &fakeUserService{kubeconfig: string(adminKubeconfig(t, "c1", credServer))}
+	sess := &uiSession{Users: newUserClient(t, fake), Issuer: testUIURL, Entry: &authCacheEntry{}}
+
+	var stdout, stderr bytes.Buffer
+	if err := runAuthKubeconfig(context.Background(), sess, "", "", "", "", true, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := mustLoad(t, kube)
+	if len(cfg.Contexts) != 2 || cfg.CurrentContext != "admin@c1" || cfg.Clusters["c1"] == nil {
+		t.Fatalf("kubeconfig: current %q, %d contexts", cfg.CurrentContext, len(cfg.Contexts))
+	}
+
+	if _, err := os.Stat("ichor-c1.kubeconfig"); err == nil {
+		t.Error("a separate file was written")
+	}
+}
+
+func TestMergeFlagExcludesOutputFlags(t *testing.T) {
+	for _, tc := range []struct {
+		cmd   *cobra.Command
+		other string
+	}{
+		{createCredentialsCmd, "kubeconfig-out"},
+		{createCredentialsCmd, "talosconfig-out"},
+		{createCredentialsCmd, "acknowledge"},
+		{createTalosconfigCmd, "out"},
+		{createKubeconfigCmd, "out"},
+	} {
+		for _, name := range []string{"merge", tc.other} {
+			if err := tc.cmd.Flags().Set(name, "true"); err != nil {
+				t.Fatalf("%s --%s: %v", tc.cmd.Name(), name, err)
+			}
+		}
+
+		if err := tc.cmd.ValidateFlagGroups(); err == nil {
+			t.Errorf("%s accepts --merge with --%s", tc.cmd.Name(), tc.other)
+		}
+
+		for _, name := range []string{"merge", tc.other} {
+			f := tc.cmd.Flags().Lookup(name)
+			_ = f.Value.Set(f.DefValue)
+			f.Changed = false
+		}
 	}
 }

@@ -16,7 +16,7 @@ The browser opens the login page; the password is typed only there, never into
 the CLI (`--no-browser` prints the URL instead).
 
 - The default audience is `ichor-kube`, which `kubectl` needs; `--audience ichor-ui` is what the `ichor user` commands use.
-- `ichor auth whoami` shows who you are and when the cached tokens expire; it prints no token.
+- `ichor auth whoami --issuer https://ichor.example.com` shows who you are and when the cached tokens expire; it prints no token.
 - `ichor auth logout` revokes each cached login's refresh token at the issuer, then removes the cache. If the issuer is unreachable it warns and still removes the cache.
 - For a private CA, add `--ca-file ca.pem` (or `export ICHOR_CA_FILE=ca.pem`) to every `ichor auth` and `ichor user` command.
 

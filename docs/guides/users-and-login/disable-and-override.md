@@ -28,6 +28,14 @@ bundle in that folder (`secrets.yaml`), through `ichor create credentials NAME
 is locked out. After `ichor move credentials NAME` the override is in your own
 kubeconfig and talosconfig, not in that folder.
 
+Ichor before v0.5.0 saved no talosconfig there. For such a cluster, add one to
+your own talosconfig, then move the saved kubeconfig:
+
+```sh
+ichor create credentials NAME --merge --kubeconfig ~/.ichor/clusters/NAME/kubeconfig
+ichor move credentials NAME
+```
+
 > [!WARNING]
 > Once users are on, keep that folder offline and use it only in an incident.
 

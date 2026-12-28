@@ -130,7 +130,7 @@ upstream:
 The browser still opens the provider's sign-in page at the address the provider
 names. With [Cilium policies on](../install-with-helm/network-policies.md), the
 controller opens ichor-ui's egress to these hosts. For a Service, name it as
-`NAME.NAMESPACE.svc...`.
+`NAME.NAMESPACE.svc...`; the rule covers every port of that Service.
 
 GitHub's sign-in for people is OAuth without OpenID Connect Discovery, so it
 needs a provider in between that offers it.

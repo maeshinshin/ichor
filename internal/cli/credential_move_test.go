@@ -17,6 +17,7 @@ limitations under the License.
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/base64"
@@ -41,6 +42,15 @@ func TestRunInit_SavesAdminTalosconfig(t *testing.T) {
 
 	if err := runInit(context.Background(), opts, deps); err != nil {
 		t.Fatalf("runInit: %v", err)
+	}
+
+	out := deps.Stderr.(*bytes.Buffer).String()
+	for _, want := range []string{
+		"~/.ichor/clusters/" + testInitClusterName + "/talosconfig", "ichor move credentials " + testInitClusterName,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
 	}
 
 	path := filepath.Join(home, ".ichor", "clusters", testInitClusterName, "talosconfig")

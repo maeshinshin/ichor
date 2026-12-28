@@ -445,6 +445,9 @@ func initEpilogue(p *progress, opts initOptions, password string, ok, rolledOut 
 			cmds = append([]string{"export KUBECONFIG=~/.ichor/clusters/" + opts.Cluster + "/" + kubeconfigFilename}, cmds...)
 		}
 
+		p.Info(fmt.Sprintf("An os:admin talosconfig is in ~/.ichor/clusters/%s/%s; `ichor move credentials %s` moves it and "+
+			"the kubeconfig there into your own files", opts.Cluster, talosconfigFilename, opts.Cluster))
+
 		p.Next(cmds...)
 	}
 }

@@ -66,7 +66,7 @@ type fakeUserService struct {
 	kubecfg  *pb.GetMyKubeconfigRequest
 	// kubeconfig, when set, is what GetMyKubeconfig answers.
 	kubeconfig string
-	existing *pb.User
+	existing   *pb.User
 }
 
 func (f *fakeUserService) CreateUser(_ context.Context, r *connect.Request[pb.CreateUserRequest]) (*connect.Response[pb.CreateUserResponse], error) {

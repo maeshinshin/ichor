@@ -108,7 +108,7 @@ var commandClasses = map[string]string{
 	"discovery list": clsRead, "get cluster": clsRead, "get clusters": clsRead, "get cni-values": clsRead,
 	"get nodes": clsRead, "get operations": clsRead, "get patches": clsRead, "get settings": clsRead,
 	"get users": clsRead, "installer check": clsRead, "logs node": clsRead, "pcap": clsRead, "preview": clsRead,
-	"secrets encrypt": clsRead, "snapshot etcd": clsRead, "support-bundle": clsRead, "ui": clsRead,
+	"move credentials": clsRead, "secrets encrypt": clsRead, "snapshot etcd": clsRead, "support-bundle": clsRead, "ui": clsRead,
 	"upgrade cli": clsRead, "version": clsRead,
 }
 

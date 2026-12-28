@@ -318,6 +318,15 @@ var resumeCmd = &cobra.Command{
 	Example:     `  ichor resume operation upgrade-talos-x7k2p`,
 }
 
+var moveCmd = &cobra.Command{
+	Use:         "move",
+	GroupID:     groupAccess,
+	RunE:        groupRunE,
+	Annotations: groupingAnnotations(),
+	Short:       "Move saved credentials into your own files",
+	Example:     `  ichor move credentials prod`,
+}
+
 var exportCmd = &cobra.Command{
 	Use:         "export",
 	GroupID:     groupMaintain,
@@ -344,5 +353,5 @@ func init() {
 
 	rootCmd.AddCommand(getCmd, describeCmd, previewCmd, diffCmd, applyCmd, editCmd, setCmd, createCmd, deleteCmd, rolloutCmd,
 		approveCmd, rejectCmd, reclaimCmd, rebootCmd, shutdownCmd, restartCmd,
-		bootstrapCmd, rotateCmd, backupCmd, snapshotCmd, defragCmd, forfeitLeadershipCmd, pauseCmd, resumeCmd, exportCmd, logsCmd)
+		bootstrapCmd, moveCmd, rotateCmd, backupCmd, snapshotCmd, defragCmd, forfeitLeadershipCmd, pauseCmd, resumeCmd, exportCmd, logsCmd)
 }

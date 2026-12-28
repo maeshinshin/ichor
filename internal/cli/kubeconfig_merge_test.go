@@ -102,7 +102,7 @@ func TestMergeKubeconfig_KeepsOtherContextsIntact(t *testing.T) {
 func TestMergeKubeconfig_CollisionRenamesWithSuffix(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "config")
 
-	for _, server := range []string{credServer, "https://10.0.0.2:6443", "https://10.0.0.3:6443"} {
+	for _, server := range []string{credServer, cp2URL, "https://10.0.0.3:6443"} {
 		if _, err := mergeKubeconfig(target, []string{target}, adminKubeconfig(t, "demo", server), "demo"); err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestMergeKubeconfig_CollisionRenamesWithSuffix(t *testing.T) {
 
 	cfg := mustLoad(t, target)
 	for ctx, server := range map[string]string{
-		mergedDemo: credServer, "admin@demo-1": "https://10.0.0.2:6443", "admin@demo-2": "https://10.0.0.3:6443",
+		mergedDemo: credServer, mergedDemo1: cp2URL, "admin@demo-2": "https://10.0.0.3:6443",
 	} {
 		c := cfg.Contexts[ctx]
 		if c == nil || cfg.Clusters[c.Cluster].Server != server || cfg.AuthInfos[c.AuthInfo] == nil {
@@ -185,8 +185,8 @@ func TestMergeKubeconfig_MultiPathWritesOnlyTargetButAvoidsNamesInOtherFiles(t *
 
 	before, _ := os.ReadFile(first)
 
-	name, err := mergeKubeconfig(second, []string{first, second}, adminKubeconfig(t, "demo", "https://10.0.0.2:6443"), "demo")
-	if err != nil || name != "admin@demo-1" {
+	name, err := mergeKubeconfig(second, []string{first, second}, adminKubeconfig(t, "demo", cp2URL), "demo")
+	if err != nil || name != mergedDemo1 {
 		t.Fatalf("mergeKubeconfig = %q, %v", name, err)
 	}
 

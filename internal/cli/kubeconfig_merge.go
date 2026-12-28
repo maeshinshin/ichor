@@ -90,15 +90,21 @@ func (m *userMerge) write() error {
 // writeMerges writes a kubeconfig and a talosconfig merge, both already worked out, so a target that cannot
 // be read stops before either is written.
 func writeMerges(kube, talos *userMerge) error {
-	if sameFile(kube.path, talos.path) {
+	if kube != nil && talos != nil && sameFile(kube.path, talos.path) {
 		return fmt.Errorf("the kubeconfig and the talosconfig to merge into are one file, %s", kube.path)
 	}
 
-	if err := kube.write(); err != nil {
-		return err
+	for _, m := range []*userMerge{kube, talos} {
+		if m == nil {
+			continue
+		}
+
+		if err := m.write(); err != nil {
+			return err
+		}
 	}
 
-	return talos.write()
+	return nil
 }
 
 // incomingContexts orders the contexts of an incoming file, the current one first. A file with one context

@@ -36,7 +36,7 @@ import (
 )
 
 // certKubeconfig and certTalosconfig are credentials signed by bundle, valid for ttl.
-func certKubeconfig(t *testing.T, bundle *secrets.Bundle, server string, ttl time.Duration) []byte {
+func certKubeconfig(t *testing.T, bundle *secrets.Bundle, ttl time.Duration) []byte {
 	t.Helper()
 
 	src, err := credentials.NewSources(bundle, nil)
@@ -46,7 +46,7 @@ func certKubeconfig(t *testing.T, bundle *secrets.Bundle, server string, ttl tim
 
 	src.TTL = ttl
 
-	out, err := src.Kubeconfig(credentials.ServerConfig("demo", server))
+	out, err := src.Kubeconfig(credentials.ServerConfig(tuiCluster, credServer))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +71,11 @@ func certTalosconfig(t *testing.T, bundle *secrets.Bundle, name string, ttl time
 
 	return out
 }
+
+const (
+	mergedDemo1   = "admin@demo-1"
+	readerContext = "demo-3"
+)
 
 func mustLoadTalos(t *testing.T, path string) *clientconfig.Config {
 	t.Helper()
@@ -103,20 +108,20 @@ func TestMergeKubeconfig_RenewalReplacesInPlace(t *testing.T) {
 	bundle := newTestBundle(t)
 	target := filepath.Join(t.TempDir(), "config")
 
-	if _, err := mergeKubeconfig(target, []string{target}, certKubeconfig(t, bundle, credServer, time.Hour), "demo"); err != nil {
+	if _, err := mergeKubeconfig(target, []string{target}, certKubeconfig(t, bundle, time.Hour), tuiCluster); err != nil {
 		t.Fatal(err)
 	}
 
 	cfg := mustLoad(t, target)
-	cfg.Contexts[mergedDemo].Namespace = "mine"
+	cfg.Contexts[mergedDemo].Namespace = "kept-namespace"
 
 	if err := clientcmd.WriteToFile(*cfg, target); err != nil {
 		t.Fatal(err)
 	}
 
-	newer := certKubeconfig(t, bundle, credServer, 2*time.Hour)
+	newer := certKubeconfig(t, bundle, 2*time.Hour)
 
-	name, err := mergeKubeconfig(target, []string{target}, newer, "demo")
+	name, err := mergeKubeconfig(target, []string{target}, newer, tuiCluster)
 	if err != nil || name != mergedDemo {
 		t.Fatalf("mergeKubeconfig = %q, %v", name, err)
 	}
@@ -124,7 +129,7 @@ func TestMergeKubeconfig_RenewalReplacesInPlace(t *testing.T) {
 	got := mustLoad(t, target)
 	want, _ := clientcmd.Load(newer)
 
-	if len(got.Contexts) != 1 || len(got.AuthInfos) != 1 || got.Contexts[mergedDemo].Namespace != "mine" ||
+	if len(got.Contexts) != 1 || len(got.AuthInfos) != 1 || got.Contexts[mergedDemo].Namespace != "kept-namespace" ||
 		string(got.AuthInfos[mergedDemo].ClientCertificateData) != string(want.AuthInfos[credentials.KubeAdminCommonName].ClientCertificateData) {
 		t.Fatalf("not replaced in place: %d contexts", len(got.Contexts))
 	}
@@ -134,14 +139,14 @@ func TestMergeKubeconfig_ShorterLivedDoesNotReplace(t *testing.T) {
 	bundle := newTestBundle(t)
 	target := filepath.Join(t.TempDir(), "config")
 
-	if _, err := mergeKubeconfig(target, []string{target}, certKubeconfig(t, bundle, credServer, 2*time.Hour), "demo"); err != nil {
+	if _, err := mergeKubeconfig(target, []string{target}, certKubeconfig(t, bundle, 2*time.Hour), tuiCluster); err != nil {
 		t.Fatal(err)
 	}
 
 	kept := mustLoad(t, target).AuthInfos[mergedDemo].ClientKeyData
 
-	name, err := mergeKubeconfig(target, []string{target}, certKubeconfig(t, bundle, credServer, time.Hour), "demo")
-	if err != nil || name != "admin@demo-1" {
+	name, err := mergeKubeconfig(target, []string{target}, certKubeconfig(t, bundle, time.Hour), tuiCluster)
+	if err != nil || name != mergedDemo1 {
 		t.Fatalf("mergeKubeconfig = %q, %v", name, err)
 	}
 
@@ -152,9 +157,9 @@ func TestMergeKubeconfig_ShorterLivedDoesNotReplace(t *testing.T) {
 
 func TestMergeKubeconfig_IdenticalMergeDoesNotRewrite(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "config")
-	kc := adminKubeconfig(t, "demo", credServer)
+	kc := adminKubeconfig(t, tuiCluster, credServer)
 
-	if _, err := mergeKubeconfig(target, []string{target}, kc, "demo"); err != nil {
+	if _, err := mergeKubeconfig(target, []string{target}, kc, tuiCluster); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,7 +168,7 @@ func TestMergeKubeconfig_IdenticalMergeDoesNotRewrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := mergeKubeconfig(target, []string{target}, kc, "demo"); err != nil {
+	if _, err := mergeKubeconfig(target, []string{target}, kc, tuiCluster); err != nil {
 		t.Fatal(err)
 	}
 
@@ -176,14 +181,14 @@ func TestMergeKubeconfig_IdenticalMergeDoesNotRewrite(t *testing.T) {
 func TestMergeKubeconfig_KeepsIncomingNames(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "config")
 
-	for i, server := range []string{credServer, "https://10.0.0.2:6443"} {
+	for i, server := range []string{credServer, cp2URL} {
 		in := clientcmdapi.NewConfig()
-		in.Clusters["demo"] = &clientcmdapi.Cluster{Server: server}
+		in.Clusters[tuiCluster] = &clientcmdapi.Cluster{Server: server}
 		in.AuthInfos["alice"] = &clientcmdapi.AuthInfo{Exec: &clientcmdapi.ExecConfig{
-			Command: "ichor", Args: []string{server}, APIVersion: "client.authentication.k8s.io/v1",
+			Command: appNameIchor, Args: []string{server}, APIVersion: "client.authentication.k8s.io/v1",
 		}}
-		in.Contexts["demo"] = &clientcmdapi.Context{Cluster: "demo", AuthInfo: "alice"}
-		in.CurrentContext = "demo"
+		in.Contexts[tuiCluster] = &clientcmdapi.Context{Cluster: tuiCluster, AuthInfo: "alice"}
+		in.CurrentContext = tuiCluster
 
 		data, err := clientcmd.Write(*in)
 		if err != nil {
@@ -191,7 +196,7 @@ func TestMergeKubeconfig_KeepsIncomingNames(t *testing.T) {
 		}
 
 		name, err := mergeKubeconfig(target, []string{target}, data, "")
-		if want := []string{"demo", "demo-1"}[i]; err != nil || name != want {
+		if want := []string{tuiCluster, "demo-1"}[i]; err != nil || name != want {
 			t.Fatalf("mergeKubeconfig = %q, %v; want %q", name, err, want)
 		}
 	}
@@ -219,52 +224,52 @@ func TestMergeTalosconfig(t *testing.T) {
 
 	talosMerge(t, target, certTalosconfig(t, newFreshTestBundle(t), "other", time.Hour, false), "other")
 
-	first := certTalosconfig(t, bundle, "demo", 2*time.Hour, false)
-	if got := talosMerge(t, target, first, "demo"); got != "demo" {
+	first := certTalosconfig(t, bundle, tuiCluster, 2*time.Hour, false)
+	if got := talosMerge(t, target, first, tuiCluster); got != tuiCluster {
 		t.Fatalf("context = %q", got)
 	}
 
 	// A repeated merge is a no-op.
 	before := mustRead(t, target)
-	talosMerge(t, target, first, "demo")
+	talosMerge(t, target, first, tuiCluster)
 
 	if mustRead(t, target) != before {
 		t.Fatal("an identical merge rewrote the file")
 	}
 
 	// A shorter-lived one gets a suffix; the same for a different cluster of the same name.
-	if got := talosMerge(t, target, certTalosconfig(t, bundle, "demo", time.Hour, false), "demo"); got != "demo-1" {
+	if got := talosMerge(t, target, certTalosconfig(t, bundle, tuiCluster, time.Hour, false), tuiCluster); got != "demo-1" {
 		t.Fatalf("shorter-lived: context = %q", got)
 	}
 
-	if got := talosMerge(t, target, certTalosconfig(t, newFreshTestBundle(t), "demo", 9*time.Hour, false), "demo"); got != "demo-2" {
+	if got := talosMerge(t, target, certTalosconfig(t, newFreshTestBundle(t), tuiCluster, 9*time.Hour, false), tuiCluster); got != "demo-2" {
 		t.Fatalf("other CA: context = %q", got)
 	}
 
 	// Another role is another credential.
-	if got := talosMerge(t, target, certTalosconfig(t, bundle, "demo", 9*time.Hour, true), "demo"); got != "demo-3" {
+	if got := talosMerge(t, target, certTalosconfig(t, bundle, tuiCluster, 9*time.Hour, true), tuiCluster); got != readerContext {
 		t.Fatalf("reader: context = %q", got)
 	}
 
 	// A renewal of the reader replaces the reader, not the admin, and keeps the user's nodes.
 	cfg := mustLoadTalos(t, target)
-	cfg.Contexts["demo-3"].Nodes = []string{"10.0.0.7"}
-	admin := cfg.Contexts["demo"].Key
+	cfg.Contexts[readerContext].Nodes = []string{"10.0.0.7"}
+	admin := cfg.Contexts[tuiCluster].Key
 
 	if err := cfg.Save(target); err != nil {
 		t.Fatal(err)
 	}
 
-	newer := certTalosconfig(t, bundle, "demo", 10*time.Hour, true)
-	if got := talosMerge(t, target, newer, "demo"); got != "demo-3" {
+	newer := certTalosconfig(t, bundle, tuiCluster, 10*time.Hour, true)
+	if got := talosMerge(t, target, newer, tuiCluster); got != readerContext {
 		t.Fatalf("renewal: context = %q", got)
 	}
 
 	cfg = mustLoadTalos(t, target)
 	want, _ := clientconfig.FromBytes(newer)
 
-	if len(cfg.Contexts) != 5 || cfg.Context != "demo-3" || cfg.Contexts["other"] == nil || cfg.Contexts["demo"].Key != admin ||
-		cfg.Contexts["demo-3"].Key != want.Contexts["demo"].Key || len(cfg.Contexts["demo-3"].Nodes) != 1 {
+	if len(cfg.Contexts) != 5 || cfg.Context != readerContext || cfg.Contexts["other"] == nil || cfg.Contexts[tuiCluster].Key != admin ||
+		cfg.Contexts[readerContext].Key != want.Contexts[tuiCluster].Key || len(cfg.Contexts[readerContext].Nodes) != 1 {
 		t.Fatalf("wrong: %d contexts, current %q", len(cfg.Contexts), cfg.Context)
 	}
 }
@@ -275,7 +280,7 @@ func TestMergeTalosconfig_UnparsableTargetIsUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := mergeTalosconfig(target, certTalosconfig(t, newTestBundle(t), "demo", time.Hour, false), "demo")
+	_, err := mergeTalosconfig(target, certTalosconfig(t, newTestBundle(t), tuiCluster, time.Hour, false), tuiCluster)
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("err = %v", err)
 	}

@@ -23,6 +23,10 @@ The Talos endpoints are the cluster's control-plane nodes (or --talos-endpoints,
 talosconfig's). The file is written next to your current talosconfig with the suffix .ichor-reader (never over
 it), unless --out says otherwise. Use it with: TALOSCONFIG=<file> talosctl get members
 
+With --merge it is merged into your own talosconfig instead, as context NAME, and made current: other contexts
+stay (your admin one too: the reader gets NAME-1 next to it), and an older reader certificate of the cluster is
+replaced.
+
 ```sh
 ichor create talosconfig NAME [flags]
 ```
@@ -32,6 +36,7 @@ ichor create talosconfig NAME [flags]
 ```sh
   ichor create talosconfig prod
   ichor create talosconfig prod --ttl 15m --out reader.talosconfig
+  ichor create talosconfig prod --merge
 ```
 
 ### Options
@@ -42,6 +47,7 @@ ichor create talosconfig NAME [flags]
   -h, --help                      help for talosconfig
       --ichor-namespace string    namespace Ichor is installed in (where ichor-ui runs and the secrets bundle lives) (default "ichor-system")
       --local                     do not use ichor-ui; compute from the Kubernetes API directly
+      --merge                     merge into your own talosconfig and make it current, instead of writing a separate file
       --out string                where to write the talosconfig (default: your current talosconfig's path plus .ichor-reader)
       --override                  incident only: override a safety check (reset a node, restore etcd, reboot or shut down the last worker, an upgrade the compatibility table refuses); needs the override RBAC verb on the resource; implies --local
       --talos-endpoints strings   the Talos API endpoints for the talosconfig (default: the cluster's control-plane nodes, else your current talosconfig's)

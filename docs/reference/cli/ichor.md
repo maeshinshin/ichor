@@ -100,6 +100,7 @@ help and completion. Set ICHOR_NO_UPDATE_NOTICE=1 to turn it off.
 #### Access Commands
 
 * [ichor auth](ichor_auth.md)	 - Log in to Ichor's OIDC issuer and act as a kubectl credential plugin
+* [ichor move](ichor_move.md)	 - Move saved credentials into your own files
 * [ichor secrets](ichor_secrets.md)	 - Manage the local secrets bundle file
 * [ichor user](ichor_user.md)	 - Set a user's password or sign a user out everywhere
 

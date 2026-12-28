@@ -15,6 +15,9 @@ block that runs `ichor auth token`; there is nothing secret in it. With --ca-fil
 exec block carries the same --ca-file so kubectl trusts the issuer's private CA,
 and with --connect-to and --tls-server-name it carries those too.
 
+With --merge it is merged into your own kubeconfig instead, under the names in the file, and made current:
+other entries stay, and a name taken by anything else gets a suffix.
+
 ```sh
 ichor create kubeconfig [flags]
 ```
@@ -24,6 +27,7 @@ ichor create kubeconfig [flags]
 ```sh
   ichor create kubeconfig --issuer https://ichor.example.com
   ichor create kubeconfig --issuer https://ichor.example.com --out - | kubectl --kubeconfig /dev/stdin get nodes
+  ichor create kubeconfig --issuer https://ichor.example.com --merge
 ```
 
 ### Options
@@ -35,6 +39,7 @@ ichor create kubeconfig [flags]
       --connect-to string           HOST[:PORT] the CLI dials for its own requests to the issuer, instead of the issuer URL's (the browser still opens the issuer URL); the default port is the issuer's; no HTTP proxy is used (env ICHOR_CONNECT_TO)
   -h, --help                        help for kubeconfig
       --issuer string               Ichor OIDC issuer URL, the external https URL of ichor-ui (required; env ICHOR_ISSUER)
+      --merge                       merge into your own kubeconfig and make it current, instead of writing a separate file
       --out string                  file to write ("-" for stdout); default: the file name ichor-ui suggests, in the current directory
       --tls-server-name string      another name the issuer's TLS certificate may carry, checked against --ca-file only; with --connect-to the default is its HOST
 ```

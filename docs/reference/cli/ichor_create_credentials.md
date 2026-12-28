@@ -25,7 +25,10 @@ endpoint is a vip), with a warning when --kube-server names another host. Your c
 names are kept; with --kube-server no current kubeconfig is read at all. The Talos endpoints are the
 cluster's control-plane nodes (or --talos-endpoints, or your current talosconfig). The files are
 written next to your current kubeconfig and talosconfig with the suffix .ichor-new
-(never over them), unless --kubeconfig-out and --talosconfig-out say otherwise.
+(never over them), unless --kubeconfig-out and --talosconfig-out say otherwise. With --merge they are merged
+into your own kubeconfig and talosconfig instead, as context admin@NAME and NAME, and made current: other
+entries stay, an older certificate of the same identity on the same cluster is replaced, and a name taken by
+anything else gets a suffix.
 
 By default the CAs are read from the cluster's secrets bundle Secret. Reading the secrets bundle Secret needs get on that one Secret in --ichor-namespace. Bind the
 Role ichor-bundle-secret-role (installed when the chart's rbac.bundleSecret.names lists the Secret) to
@@ -52,6 +55,7 @@ ichor create credentials NAME [flags]
 ```sh
   ichor create credentials prod
   ichor create credentials prod --read-only --ttl 8h
+  ichor create credentials prod --merge
   ichor create credentials prod --bundle ~/.ichor/clusters/prod/secrets.yaml \
     --kube-server https://10.0.0.2:6443 --talos-endpoints 10.0.0.2
 ```
@@ -69,6 +73,7 @@ ichor create credentials NAME [flags]
       --kube-server string        the Kubernetes API server URL for the kubeconfig, for example https://10.0.0.2:6443 (default: the cluster's endpoint on port 6443)
       --kubeconfig-out string     where to write the kubeconfig (default: your current kubeconfig's path plus .ichor-new)
       --local                     do not use ichor-ui; compute from the Kubernetes API directly
+      --merge                     merge both into your own kubeconfig and talosconfig and make them current, instead of writing separate files
       --operation string          with --acknowledge: the CA rotation operation to acknowledge
       --override                  incident only: override a safety check (reset a node, restore etcd, reboot or shut down the last worker, an upgrade the compatibility table refuses); needs the override RBAC verb on the resource; implies --local
       --read-only                 make the talosconfig an os:reader client (read-only Talos API access) instead of os:admin

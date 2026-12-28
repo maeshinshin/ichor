@@ -1,16 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 (2026-12-29)
+
+A minor release: sign in with your own OpenID Connect provider, and less handling of credential files. New CRD fields only; none is removed or changes meaning, and no running cluster's Talos, Kubernetes or Cilium version moves. Install defaults are those of v0.4.3.
+
+To upgrade from v0.4.x, follow the [upgrade guide](docs/guides/upgrade-ichor.md). No node restarts for it.
+
+### Changed behaviour
+
+- **`ichor init` now writes an `os:admin` talosconfig** to `~/.ichor/clusters/NAME/talosconfig`, next to the kubeconfig: mode 0600, valid for one year, not encrypted. Before, that identity was only in the secrets bundle. `ichor move credentials NAME` moves both files into your own.
+- **ichor-ui's own role gains two rights** in the controller's namespace: `list` on `ichorusers`, and `get` on the one Secret `ichor-upstream-oidc`.
 
 ### Features
 
-- **Less handling of credential files.** `ichor init` also saves an `os:admin` talosconfig in `~/.ichor/clusters/NAME/`. `ichor create credentials`, `create talosconfig` and `create kubeconfig` take `--merge`, which merges into your own file and makes it current. `ichor move credentials NAME` merges the two saved files into yours and deletes them.
-- **Sign in with your own OpenID Connect provider.** `TalosCluster.spec.authentication.ichor.upstream` (`name`, `issuerURL`, `clientID`, `address`, `additionalHosts`, `certificateAuthority`) lets Ichor's issuer hand the sign-in to an external provider; `IchorUser.spec.upstream` (`issuerURL`, `subject`) links an account to a user, also with `ichor edit user NAME --upstream-subject SUB`. Ichor still issues its own tokens, and passwords keep working ([guide](docs/guides/users-and-login/sign-in-with-your-provider.md)).
-- `ichor auth` commands and the other commands that reach the issuer take `--connect-to` and `--tls-server-name`, for an ichor-ui behind an access proxy; `ichor create kubeconfig` writes them into the kubeconfig.
+- **Sign in with your own OpenID Connect provider** ([guide](docs/guides/users-and-login/sign-in-with-your-provider.md), ADR 0177). `TalosCluster.spec.authentication.ichor.upstream` (`name`, `issuerURL`, `clientID`, `address`, `additionalHosts`, `certificateAuthority`) lets Ichor's issuer hand the sign-in to an external provider. `IchorUser.spec.upstream` (`issuerURL`, `subject`) links an account to a user, also with `ichor edit user NAME --upstream-subject SUB`. Ichor still issues its own tokens, so roles and the kube-apiserver do not change, and passwords keep working. It is off until you set it.
+- **`--connect-to` and `--tls-server-name`** on `ichor auth` and the other commands that reach the issuer, for an ichor-ui behind an access proxy. `ichor create kubeconfig` writes them into the kubeconfig.
+- **Merge and move credential files** (ADR 0178). `ichor create credentials`, `create talosconfig` and `create kubeconfig` take `--merge`, which merges into your own file and makes the entry current. `ichor move credentials NAME` merges the saved kubeconfig and talosconfig into yours and deletes the saved copies; `secrets.yaml` stays. Other entries are kept, and an older certificate of the same identity is replaced in place.
 
 ### Fixes
 
 - **A finished shutdown no longer says the node is off.** After the node was powered on again, the completed operation still showed the message that it is shut down and stays off.
+- `ichor auth whoami` without `--issuer` says only that the flag is required; it printed a sign-in command with the issuer left blank.
 
 ## v0.4.3 (2026-12-24)
 

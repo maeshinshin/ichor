@@ -17,20 +17,24 @@ limitations under the License.
 package cli
 
 import (
+	"bytes"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
-// `ichor init --merge-kubeconfig` merges the cluster-admin kubeconfig into the
-// user's own kubeconfig. It only adds entries: a name that is taken by different content gets a
-// suffix, and nothing existing is changed or removed.
+// Merging credentials into the user's own kubeconfig and talosconfig (ADR 0134, 0178). A name that is
+// taken by different content gets a suffix. The one thing ever replaced is an older certificate of the same
+// identity on the same cluster.
 
 // kubeconfigMergeTarget returns the file a merge writes to and every file of the loading chain
 // (read for name collisions). The target is client-go's write target, the one kubectl uses for new
@@ -57,88 +61,249 @@ func loadKubeconfigFile(path string) (*clientcmdapi.Config, error) {
 	return cfg, nil
 }
 
-// mergeKubeconfig merges incoming (the cluster-admin kubeconfig of cluster) into target as cluster
-// `cluster`, user and context `admin@cluster` (a free suffix on the cluster name if those are taken
-// by other content in any file of chain), sets the current context to it, and writes target
-// atomically at 0600. It returns the context name. Credentials are never part of an error.
+// userMerge is a merge into one of the user's files, worked out but not yet written.
+type userMerge struct {
+	path string
+	data []byte // nil: the file already holds everything
+	// context is the name the incoming current context got.
+	context string
+	// verify reads path back and fails unless it holds every merged entry.
+	verify func() error
+}
+
+func (m *userMerge) write() error {
+	if m.data == nil {
+		return nil
+	}
+
+	if err := os.MkdirAll(filepath.Dir(m.path), bundleDirPerm); err != nil {
+		return fmt.Errorf("creating %s: %w", filepath.Dir(m.path), err)
+	}
+
+	if err := writeFileAtomic(m.path, m.data); err != nil {
+		return fmt.Errorf("writing %s: %w", m.path, err)
+	}
+
+	return nil
+}
+
+// incomingContexts orders the contexts of an incoming file, the current one first. A file with one context
+// and no current context means that one.
+func incomingContexts[T any](contexts map[string]*T, current string) ([]string, error) {
+	names := slices.Sorted(maps.Keys(contexts))
+	if len(names) == 1 && contexts[current] == nil {
+		current = names[0]
+	}
+
+	if contexts[current] == nil {
+		return nil, errors.New("the file being merged has no usable current context")
+	}
+
+	return append([]string{current}, slices.DeleteFunc(names, func(n string) bool { return n == current })...), nil
+}
+
+// renews reports whether newPEM is a later certificate of the identity in oldPEM.
+func renews(newPEM, oldPEM []byte) bool {
+	parse := func(data []byte) *x509.Certificate {
+		block, _ := pem.Decode(data)
+		if block == nil {
+			return nil
+		}
+
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil
+		}
+
+		return cert
+	}
+
+	n, o := parse(newPEM), parse(oldPEM)
+
+	return n != nil && o != nil && n.Subject.String() == o.Subject.String() && o.NotAfter.Before(n.NotAfter)
+}
+
+// mergeKubeconfig merges incoming into target and returns the name its current context got. See
+// planKubeconfig. Credentials are never part of an error.
 func mergeKubeconfig(target string, chain []string, incoming []byte, cluster string) (string, error) {
 	in, err := clientcmd.Load(incoming)
 	if err != nil {
 		return "", fmt.Errorf("parsing the cluster's kubeconfig: %w", err)
 	}
 
-	src, ok := in.Contexts[in.CurrentContext]
-	if !ok || in.Clusters[src.Cluster] == nil || in.AuthInfos[src.AuthInfo] == nil {
-		return "", errors.New("the cluster's kubeconfig has no usable current context")
-	}
-
-	cl, user := in.Clusters[src.Cluster], in.AuthInfos[src.AuthInfo]
-
-	dst, err := loadKubeconfigFile(target)
+	m, err := planKubeconfig(target, chain, in, cluster)
 	if err != nil {
 		return "", err
 	}
 
+	return m.context, m.write()
+}
+
+// planKubeconfig works out the merge of every context of in into target, with the incoming current context
+// made current. With cluster set, that context becomes cluster `cluster`, user and context `admin@cluster`;
+// every other name is the incoming one. An entry the target already holds is not added again, an older
+// certificate of the same identity on the same cluster is replaced, and a name taken by anything else in
+// any file of chain gets a suffix.
+func planKubeconfig(target string, chain []string, in *clientcmdapi.Config, cluster string) (*userMerge, error) {
+	names, err := incomingContexts(in.Contexts, in.CurrentContext)
+	if err != nil {
+		return nil, err
+	}
+
+	dst, err := loadKubeconfigFile(target)
+	if err != nil {
+		return nil, err
+	}
+
+	before, err := clientcmd.Write(*dst)
+	if err != nil {
+		return nil, fmt.Errorf("encoding %s: %w", target, err)
+	}
+
+	orig := dst.DeepCopy()
 	taken := clientcmdapi.NewConfig()
 
 	for _, p := range chain {
 		other, err := loadKubeconfigFile(p)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 
 		maps.Copy(taken.Clusters, other.Clusters)
-
 		maps.Copy(taken.AuthInfos, other.AuthInfos)
-
 		maps.Copy(taken.Contexts, other.Contexts)
 	}
 
-	name, userName := cluster, "admin@"+cluster
+	claimed := map[string]*clientcmdapi.Context{} // merged context name -> the incoming context
 
-	for i := 1; ; i++ {
-		if sameKubeconfigEntry(dst, name, userName, cl, user) {
-			break // a repeated merge: already there
+	var current string
+
+	for i, n := range names {
+		src := in.Contexts[n]
+
+		cl, au := in.Clusters[src.Cluster], in.AuthInfos[src.AuthInfo]
+		if cl == nil || au == nil {
+			return nil, fmt.Errorf("context %q of the file being merged names a missing cluster or user", n)
 		}
 
-		if taken.Clusters[name] == nil && taken.AuthInfos[userName] == nil && taken.Contexts[userName] == nil {
-			break
+		cName, uName, xName := src.Cluster, src.AuthInfo, n
+		if cluster != "" && i == 0 {
+			cName, uName, xName = cluster, "admin@"+cluster, "admin@"+cluster
 		}
 
-		name = fmt.Sprintf("%s-%d", cluster, i)
-		userName = "admin@" + name
+		name := identicalKubeContext(dst, claimed, xName, cl, au)
+		if name == "" {
+			name = renewableKubeContext(orig, claimed, cl, au)
+			if name != "" {
+				dst.AuthInfos[dst.Contexts[name].AuthInfo] = au
+			}
+		}
+
+		if name == "" {
+			c, u, x := cName, uName, xName
+			for j := 1; taken.Clusters[c] != nil || taken.AuthInfos[u] != nil || taken.Contexts[x] != nil ||
+				dst.Clusters[c] != nil || dst.AuthInfos[u] != nil || dst.Contexts[x] != nil; j++ {
+				c, u, x = fmt.Sprintf("%s-%d", cName, j), fmt.Sprintf("%s-%d", uName, j), fmt.Sprintf("%s-%d", xName, j)
+			}
+
+			dst.Clusters[c] = cl
+			dst.AuthInfos[u] = au
+			dst.Contexts[x] = &clientcmdapi.Context{Cluster: c, AuthInfo: u, Namespace: src.Namespace}
+			name = x
+		}
+
+		claimed[name] = src
+
+		if i == 0 {
+			current = name
+		}
 	}
 
-	dst.Clusters[name] = cl
-	dst.AuthInfos[userName] = user
-	dst.Contexts[userName] = &clientcmdapi.Context{Cluster: name, AuthInfo: userName, Namespace: src.Namespace}
-	dst.CurrentContext = userName
+	dst.CurrentContext = current
 
 	out, err := clientcmd.Write(*dst)
 	if err != nil {
-		return "", fmt.Errorf("encoding the merged kubeconfig: %w", err)
+		return nil, fmt.Errorf("encoding the merged kubeconfig: %w", err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(target), bundleDirPerm); err != nil {
-		return "", fmt.Errorf("creating %s: %w", filepath.Dir(target), err)
+	if bytes.Equal(out, before) {
+		out = nil
 	}
 
-	if err := writeFileAtomic(target, out); err != nil {
-		return "", fmt.Errorf("writing %s: %w", target, err)
+	verify := func() error {
+		got, err := loadKubeconfigFile(target)
+		if err != nil {
+			return err
+		}
+
+		for name, src := range claimed {
+			if !holdsKubeEntry(got, name, in.Clusters[src.Cluster], in.AuthInfos[src.AuthInfo]) {
+				return fmt.Errorf("%s does not hold context %s after the merge", target, name)
+			}
+		}
+
+		return nil
 	}
 
-	return userName, nil
+	return &userMerge{path: target, data: out, context: current, verify: verify}, nil
 }
 
-// sameKubeconfigEntry reports whether cfg already holds the cluster, user and context under these
-// names with this content.
-func sameKubeconfigEntry(cfg *clientcmdapi.Config, cluster, user string, cl *clientcmdapi.Cluster, au *clientcmdapi.AuthInfo) bool {
-	c, a, x := cfg.Clusters[cluster], cfg.AuthInfos[user], cfg.Contexts[user]
-	if c == nil || a == nil || x == nil || x.Cluster != cluster || x.AuthInfo != user {
+// identicalKubeContext is the context of cfg, preferring want, that already holds this cluster and user.
+func identicalKubeContext(
+	cfg *clientcmdapi.Config, claimed map[string]*clientcmdapi.Context, want string, cl *clientcmdapi.Cluster, au *clientcmdapi.AuthInfo,
+) string {
+	for _, name := range append([]string{want}, slices.Sorted(maps.Keys(cfg.Contexts))...) {
+		x := cfg.Contexts[name]
+		if x == nil || claimed[name] != nil {
+			continue
+		}
+
+		c, a := cfg.Clusters[x.Cluster], cfg.AuthInfos[x.AuthInfo]
+		if c != nil && a != nil && reflect.DeepEqual(withoutOrigin(c), withoutOrigin(cl)) &&
+			reflect.DeepEqual(withoutOrigin(a), withoutOrigin(au)) {
+			return name
+		}
+	}
+
+	return ""
+}
+
+// sameKubeCluster reports whether a and b are one API server with one CA.
+func sameKubeCluster(a, b *clientcmdapi.Cluster) bool {
+	return a.Server == b.Server && len(a.CertificateAuthorityData) > 0 &&
+		bytes.Equal(a.CertificateAuthorityData, b.CertificateAuthorityData)
+}
+
+// renewableKubeContext is a context of cfg whose user is an older certificate that au renews.
+func renewableKubeContext(
+	cfg *clientcmdapi.Config, claimed map[string]*clientcmdapi.Context, cl *clientcmdapi.Cluster, au *clientcmdapi.AuthInfo,
+) string {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Contexts)) {
+		x := cfg.Contexts[name]
+		if x == nil || claimed[name] != nil {
+			continue
+		}
+
+		c, a := cfg.Clusters[x.Cluster], cfg.AuthInfos[x.AuthInfo]
+		if c != nil && a != nil && sameKubeCluster(c, cl) && renews(au.ClientCertificateData, a.ClientCertificateData) {
+			return name
+		}
+	}
+
+	return ""
+}
+
+// holdsKubeEntry reports whether context name of cfg reaches cl's server and CA with the user au.
+func holdsKubeEntry(cfg *clientcmdapi.Config, name string, cl *clientcmdapi.Cluster, au *clientcmdapi.AuthInfo) bool {
+	x := cfg.Contexts[name]
+	if x == nil {
 		return false
 	}
 
-	return reflect.DeepEqual(withoutOrigin(c), withoutOrigin(cl)) && reflect.DeepEqual(withoutOrigin(a), withoutOrigin(au))
+	c, a := cfg.Clusters[x.Cluster], cfg.AuthInfos[x.AuthInfo]
+
+	return c != nil && a != nil && c.Server == cl.Server && bytes.Equal(c.CertificateAuthorityData, cl.CertificateAuthorityData) &&
+		reflect.DeepEqual(withoutOrigin(a), withoutOrigin(au))
 }
 
 func withoutOrigin[T clientcmdapi.Cluster | clientcmdapi.AuthInfo](v *T) *T {

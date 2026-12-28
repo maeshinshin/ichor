@@ -33,3 +33,15 @@ func TestAuthFlowRefusesAPlainHTTPIssuer(t *testing.T) {
 		t.Fatalf("newAuthFlowFor error = %v, want an https refusal", err)
 	}
 }
+
+func TestWhoamiWithoutIssuerSaysOnlyThatItIsRequired(t *testing.T) {
+	old := authOpts
+	t.Cleanup(func() { authOpts = old })
+
+	authOpts.issuer = ""
+
+	err := authWhoamiCmd.RunE(authWhoamiCmd, nil)
+	if err == nil || err.Error() != "--issuer is required" {
+		t.Fatalf("got %v, want only that --issuer is required", err)
+	}
+}

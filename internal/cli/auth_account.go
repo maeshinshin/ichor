@@ -47,6 +47,10 @@ var authWhoamiCmd = &cobra.Command{
 	Args:    cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		sess, err := dialUI(cmd, false)
+		if err != nil && authOpts.issuer == "" {
+			return err
+		}
+
 		if err != nil {
 			return fmt.Errorf("not signed in to %s (run `ichor auth login --issuer %s --audience %s`): %w",
 				authOpts.issuer, authOpts.issuer, uiAudience, err)
